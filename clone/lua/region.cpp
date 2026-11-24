@@ -121,14 +121,10 @@ std::vector<std::pair<std::uintptr_t, std::size_t>> Region::blocks() const {
     std::sort(result.begin(), result.end());
     return result;
 }
-std::vector<unsigned char> Region::snapshot() const {
-    const auto *start = static_cast<const unsigned char *>(buffer_.data());
-    return {start, start + segment_.get_size()};
-}
-void Region::restore(const std::vector<unsigned char> &bytes) {
-    if (bytes.empty() || bytes.size() > buffer_.capacity())
+void Region::restore(const std::vector<unsigned char> &full, std::size_t extent) {
+    if (full.empty() || extent == 0 || extent > buffer_.capacity())
         throw std::invalid_argument("invalid Lua checkpoint region");
-    buffer_.commit(bytes.size());
-    std::memcpy(buffer_.data(), bytes.data(), bytes.size());
+    buffer_.commit(extent);
+    std::memcpy(buffer_.data(), full.data(), std::min(full.size(), extent));
 }
 } // namespace ocg::lua_clone

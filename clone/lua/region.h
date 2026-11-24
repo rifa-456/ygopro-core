@@ -24,8 +24,8 @@ class Region {
     void *resize(void *pointer, std::size_t size);
     void release(void *pointer) noexcept;
     std::vector<std::pair<std::uintptr_t, std::size_t>> blocks() const;
-    std::vector<unsigned char> snapshot() const;
-    void restore(const std::vector<unsigned char> &bytes);
+    /** Makes the region span so many bytes, the first of them those of a full copy of it. */
+    void restore(const std::vector<unsigned char> &full, std::size_t extent);
     bool empty() const noexcept;
     std::uintptr_t base() const noexcept;
     std::size_t extent() const noexcept;

@@ -9,7 +9,7 @@ class duel_checkpoint {
     bool belongs_to(const duel &owner) const noexcept;
     void restore(std::optional<uint64_t> seed);
     std::size_t bytes() const noexcept {
-        return heap_.bytes.size();
+        return heap_.held();
     }
     static void invalidate(duel &owner) noexcept;
 
