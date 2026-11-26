@@ -3,7 +3,6 @@
 #include "checkpoint.h"
 #include "lfunc.h"
 #include "ltable.h"
-#include <algorithm>
 #include <cstring>
 #include <unordered_map>
 duel_checkpoint::duel_checkpoint(duel &owner)
@@ -41,22 +40,18 @@ duel_checkpoint::duel_checkpoint(duel &owner)
         userdata.emplace(static_cast<lua_obj *>(static_cast<group *>(copier_->mapped(p))),
                          std::make_pair(p, 3));
     userdata.emplace(&owner.lua->deleted, std::make_pair(&saved.lua->deleted, 4));
-    const auto live = owner.lua->heap.blocks();
-    auto external = [&](void *location, void *pointer) {
+    // A pointer into the heap's own bytes comes back with them, whatever it points at there: only one that
+    // leaves the heap must be an object the checkpoint puts back.
+    const auto [base, extent] = owner.lua->heap.extent();
+    auto external = [&, base = base, extent = extent](void *location, void *pointer) {
         if (!pointer)
             return;
         if (const auto found = roots.find(pointer); found != roots.end()) {
             patches_.push_back({location, &copier_->objects.at(found->second), 0});
             return;
         }
-        const auto address = reinterpret_cast<std::uintptr_t>(pointer);
-        auto found = std::upper_bound(live.begin(), live.end(), address,
-                                      [](auto p, const auto &b) { return p < b.first; });
-        if (found != live.begin()) {
-            --found;
-            if (address - found->first <= found->second)
-                return;
-        }
+        if (reinterpret_cast<std::uintptr_t>(pointer) - base < extent)
+            return;
         throw std::runtime_error("unknown checkpoint external pointer");
     };
     auto value = [&](TValue &v) {
