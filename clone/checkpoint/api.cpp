@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../../ocgapi.h"
 #include "checkpoint.h"
+#include "../lua/collector.h"
 namespace {
 int restore_checkpoint(OCG_Duel raw, OCG_Checkpoint handle, std::optional<uint64_t> seed) {
     if (!raw || !handle)
@@ -40,10 +41,10 @@ int OCG_CreateCheckpoint(OCG_Checkpoint *output, OCG_Duel raw) {
         // once the duel holds more than twice the groups the last collection left, as Lua's own collector waits for
         // its memory to double (the pause of 200 in the Lua 5.4 manual, section 2.5.1). So a checkpoint copies at most
         // as many unreachable groups as reachable ones, and a collection is not paid for a few of them.
-        if (owner.groups.size() > 2 * owner.kept_groups) {
-            owner.lua->collect(true);
+        // Collected or not, the collector is left at rest in its first white (rest), so that the heap differs from
+        // the last one kept in full only where its objects do.
+        if (ocg::lua_clone::rest(owner.lua->current_state, owner.groups.size() > 2 * owner.kept_groups))
             owner.kept_groups = owner.groups.size();
-        }
         *output = new duel_checkpoint(owner);
         return OCG_CHECKPOINT_SUCCESS;
     } catch (const std::bad_alloc &) {

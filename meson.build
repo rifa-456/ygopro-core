@@ -39,6 +39,7 @@ ocgcore_src = files([
     'clone/checkpoint/restore.cpp',
     'clone/memory/buffer.cpp',
     'clone/memory/object_pool.cpp',
+    'clone/lua/collector.cpp',
     'clone/lua/heap.cpp',
     'clone/lua/region.cpp',
     'clone/lua/vm.cpp',
