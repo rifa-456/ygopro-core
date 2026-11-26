@@ -9,8 +9,14 @@ void duel_clone::allocate_objects() {
     OCG_PROFILE_COUNT(OCG_PROFILE_CORE_GROUPS, source.groups.size());
     objects.emplace(&source,&destination);
     objects.emplace(source.lua, destination.lua);
+    // An object the destination had before is built again where it was (duel_checkpoint::restore), so that what
+    // points at it from the Lua heap still does; any other takes a block of the pool.
+    const auto place=[&](const void* s,std::size_t size,ocg::memory::ObjectKind kind) {
+        const auto before=objects.find(s);
+        return before==objects.end() ? destination.storage.acquire(size,kind) : destination.storage.acquire_at(before->second,kind);
+    };
     for(auto* s:source.cards) {
-        auto d=std::unique_ptr<card>(new (destination.storage) card(&destination));
+        auto d=std::unique_ptr<card>(::new (place(s,sizeof(card),ocg::memory::ObjectKind::Card)) card(&destination));
         static_cast<lua_obj&>(*d)=static_cast<const lua_obj&>(*s);
         d->pduel=&destination;
         d->cardid=s->cardid;
@@ -19,7 +25,7 @@ void duel_clone::allocate_objects() {
         d.release();
     }
     for(auto* s:source.effects) {
-        auto d=std::unique_ptr<effect>(new (destination.storage) effect(&destination));
+        auto d=std::unique_ptr<effect>(::new (place(s,sizeof(effect),ocg::memory::ObjectKind::Effect)) effect(&destination));
         static_cast<lua_obj&>(*d)=static_cast<const lua_obj&>(*s);
         d->pduel=&destination;
         d->id=s->id; d->initial_id=s->initial_id;
@@ -28,7 +34,7 @@ void duel_clone::allocate_objects() {
         d.release();
     }
     for(auto* s:source.groups) {
-        auto d=std::unique_ptr<group>(new (destination.storage) group(&destination));
+        auto d=std::unique_ptr<group>(::new (place(s,sizeof(group),ocg::memory::ObjectKind::Group)) group(&destination));
         static_cast<lua_obj&>(*d)=static_cast<const lua_obj&>(*s);
         d->pduel=&destination;
         objects.insert_or_assign(s,d.get());

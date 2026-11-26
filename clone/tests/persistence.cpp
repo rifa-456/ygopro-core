@@ -22,6 +22,17 @@ int main(int argc, char **argv) {
             advance(*source);
             require(state(*loaded) == state(*source), "snapshot continuation state differs");
             require(bytes(*loaded) == bytes(*source), "snapshot continuation messages differ");
+            if (!loaded->has_ended) {
+                OCG_Checkpoint checkpoint = nullptr;
+                require(!OCG_CreateCheckpoint(&checkpoint, loaded.get()),
+                        "loaded duel took no checkpoint");
+                respond(*loaded, response(*loaded));
+                advance(*loaded);
+                const bool restored = !OCG_RestoreCheckpoint(loaded.get(), checkpoint);
+                OCG_DestroyCheckpoint(checkpoint);
+                require(restored && state(*loaded) == state(*source),
+                        "loaded duel restored from a checkpoint differs");
+            }
             if (!source->has_ended) {
                 auto independent = ocg::persistence::load(std::move(data), callbacks(host));
                 source.reset();

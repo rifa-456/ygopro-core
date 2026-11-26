@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../../ocgapi.h"
 #include "checkpoint.h"
-#include "lfunc.h"
-#include "ltable.h"
-#include <cstring>
-#include <unordered_map>
 duel_checkpoint::duel_checkpoint(duel &owner)
     : owner_(&owner), identity_(owner.checkpoint_identity), native_(new duel(duel::clone_tag{})),
       main_(owner.lua->lua_state), current_(owner.lua->current_state),
@@ -23,103 +19,10 @@ duel_checkpoint::duel_checkpoint(duel &owner)
     capture.run_core();
     saved.kept_groups = owner.kept_groups;
     copier_ = std::make_unique<duel_clone>(saved, owner);
-    std::unordered_map<const void *, const void *> roots;
-    for (auto [original, copy] : capture.objects) {
+    // The copy puts each object back where the owner has it now (ObjectPool::acquire_at), so no pointer the Lua heap
+    // holds needs changing after a restore, and none is looked for here.
+    for (auto [original, copy] : capture.objects)
         copier_->objects.emplace(copy, const_cast<void *>(original));
-        roots.emplace(original, copy);
-    }
     copier_->objects.emplace(&saved.lua->heap, &owner.lua->heap);
-    roots.emplace(&owner.lua->heap, &saved.lua->heap);
-    std::unordered_map<const void *, std::pair<const void *, int>> userdata;
-    for (auto *p : saved.cards)
-        userdata.emplace(static_cast<lua_obj *>(static_cast<card *>(copier_->mapped(p))),
-                         std::make_pair(p, 1));
-    for (auto *p : saved.effects)
-        userdata.emplace(static_cast<lua_obj *>(static_cast<effect *>(copier_->mapped(p))),
-                         std::make_pair(p, 2));
-    for (auto *p : saved.groups)
-        userdata.emplace(static_cast<lua_obj *>(static_cast<group *>(copier_->mapped(p))),
-                         std::make_pair(p, 3));
-    userdata.emplace(&owner.lua->deleted, std::make_pair(&saved.lua->deleted, 4));
-    // A pointer into the heap's own bytes comes back with them, whatever it points at there: only one that
-    // leaves the heap must be an object the checkpoint puts back.
-    const auto [base, extent] = owner.lua->heap.extent();
-    auto external = [&, base = base, extent = extent](void *location, void *pointer) {
-        if (!pointer)
-            return;
-        if (const auto found = roots.find(pointer); found != roots.end()) {
-            patches_.push_back({location, &copier_->objects.at(found->second), 0});
-            return;
-        }
-        if (reinterpret_cast<std::uintptr_t>(pointer) - base < extent)
-            return;
-        throw std::runtime_error("unknown checkpoint external pointer");
-    };
-    auto value = [&](TValue &v) {
-        if (ttislightuserdata(&v))
-            external(&v.value_.p, v.value_.p);
-    };
-    auto thread = [&](lua_State *L) {
-        void *pointer;
-        std::memcpy(&pointer, lua_getextraspace(L), sizeof(pointer));
-        external(lua_getextraspace(L), pointer);
-        if (L->stack.p)
-            for (auto *s = L->stack.p; s < L->top.p; ++s)
-                value(s->val);
-    };
-    auto *g = G(main_);
-    value(g->l_registry);
-    value(g->nilvalue);
-    external(&g->ud_warn, g->ud_warn);
-    thread(main_);
-    for (auto *head : {g->allgc, g->finobj, g->tobefnz, g->fixedgc})
-        for (auto *object = head; object; object = object->next) {
-            switch (object->tt) {
-            case LUA_VTABLE: {
-                auto *t = gco2t(object);
-                for (unsigned i = 0; i < luaH_realasize(t); ++i)
-                    value(t->array[i]);
-                if (!isdummy(t))
-                    for (unsigned i = 0; i < sizenode(t); ++i)
-                        value(t->node[i].i_val);
-                break;
-            }
-            case LUA_VUSERDATA: {
-                auto *u = gco2u(object);
-                for (int i = 0; i < u->nuvalue; ++i)
-                    value(u->uv[i].uv);
-                if (u->len == sizeof(lua_obj *)) {
-                    void *pointer;
-                    std::memcpy(&pointer, getudatamem(u), sizeof(pointer));
-                    const auto [key, kind] = userdata.at(pointer);
-                    patches_.push_back({getudatamem(u), &copier_->objects.at(key), kind});
-                }
-                break;
-            }
-            case LUA_VCCL: {
-                auto *c = gco2ccl(object);
-                for (int i = 0; i < c->nupvalues; ++i)
-                    value(c->upvalue[i]);
-                break;
-            }
-            case LUA_VUPVAL: {
-                auto *u = gco2upv(object);
-                if (!upisopen(u))
-                    value(u->u.value);
-                break;
-            }
-            case LUA_VPROTO: {
-                auto *p = gco2p(object);
-                for (int i = 0; i < p->sizek; ++i)
-                    value(p->k[i]);
-                break;
-            }
-            case LUA_VTHREAD:
-                thread(gco2th(object));
-                break;
-            default:
-                break;
-            }
-        }
     heap_ = owner.lua->heap.snapshot();
 }

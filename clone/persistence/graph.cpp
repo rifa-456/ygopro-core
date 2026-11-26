@@ -47,7 +47,7 @@ void duel_archive::objects() {
         uint32_t id = stream_.reading ? 0 : cards_[i]->cardid;
         io(id);
         if (stream_.reading) {
-            auto p = std::make_unique<card>(&d);
+            auto p = std::unique_ptr<card>(new (d.storage) card(&d));
             p->cardid = id;
             d.cards.insert(p.get());
             cards_.push_back(p.release());
@@ -59,7 +59,7 @@ void duel_archive::objects() {
         uint32_t id = stream_.reading ? 0 : effects_[i]->id;
         io(id);
         if (stream_.reading) {
-            auto p = std::make_unique<effect>(&d);
+            auto p = std::unique_ptr<effect>(new (d.storage) effect(&d));
             p->id = id;
             d.effects.insert(p.get());
             effects_.push_back(p.release());
@@ -69,7 +69,7 @@ void duel_archive::objects() {
     n = stream_.count(groups_.size());
     for (std::size_t i = 0; i < n; ++i) {
         if (stream_.reading) {
-            auto p = std::make_unique<group>(&d);
+            auto p = std::unique_ptr<group>(new (d.storage) group(&d));
             d.groups.insert(p.get());
             groups_.push_back(p.release());
         }

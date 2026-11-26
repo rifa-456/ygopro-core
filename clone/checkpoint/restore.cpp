@@ -1,25 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../../ocgapi.h"
 #include "checkpoint.h"
-#include "lfunc.h"
-#include "ltable.h"
-#include <algorithm>
-#include <cstring>
-#include <unordered_map>
-namespace {
-void *lua_pointer(void *value, int kind) {
-    switch (kind) {
-    case 1:
-        return static_cast<lua_obj *>(static_cast<card *>(value));
-    case 2:
-        return static_cast<lua_obj *>(static_cast<effect *>(value));
-    case 3:
-        return static_cast<lua_obj *>(static_cast<group *>(value));
-    default:
-        return value;
-    }
-}
-} // namespace
 bool duel_checkpoint::belongs_to(const duel &owner) const noexcept {
     return &owner == owner_ && !identity_.expired() &&
            identity_.lock() == owner.checkpoint_identity;
@@ -68,18 +49,19 @@ void duel_checkpoint::restore(std::optional<uint64_t> seed) {
         target.lua->coroutines.clear();
         copier_->counters.clear();
         OCG_DuelOptions options{};
-        target.game_field = new (target.storage) field(&target, options);
-        copier_->objects.at(native_->game_field) = target.game_field;
+        // Every object is built where it was when the checkpoint was taken: the Lua heap comes back byte for byte,
+        // and what it holds of pointers to them is right as it stands.
+        target.storage.rewind();
+        target.game_field = ::new (target.storage.acquire_at(copier_->objects.at(native_->game_field),
+                                                             ocg::memory::ObjectKind::Field))
+            field(&target, options);
         copier_->allocate_objects();
+        target.storage.settle();
         copier_->copy_objects();
         copier_->copy_field();
         copier_->copy_metadata();
         copy_interpreter();
         target.lua->heap.restore(heap_);
-        for (const auto &patch : patches_) {
-            auto *pointer = lua_pointer(*patch.value, patch.kind);
-            std::memcpy(patch.location, &pointer, sizeof(pointer));
-        }
         target.last_status = native_->last_status;
         target.kept_groups = native_->kept_groups;
         target.clone_constructing = false;

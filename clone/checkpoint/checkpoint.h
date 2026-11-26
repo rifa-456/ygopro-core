@@ -14,11 +14,6 @@ class duel_checkpoint {
     static void invalidate(duel &owner) noexcept;
 
   private:
-    struct Patch {
-        void *location;
-        void **value;
-        int kind;
-    };
     duel *owner_;
     std::weak_ptr<int> identity_;
     std::unique_ptr<duel> native_;
@@ -27,6 +22,5 @@ class duel_checkpoint {
     lua_State *main_{};
     lua_State *current_{};
     interpreter::coroutine_map coroutines_;
-    std::vector<Patch> patches_;
     void copy_interpreter();
 };

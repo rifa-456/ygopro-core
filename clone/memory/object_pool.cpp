@@ -6,6 +6,7 @@
 #include "../../group.h"
 #include <limits>
 #include <new>
+#include <stdexcept>
 namespace ocg::memory {
 ObjectPool::~ObjectPool() {
     for (auto *block : blocks_)
@@ -15,7 +16,7 @@ void *ObjectPool::allocate(std::size_t size) {
     if (size > std::numeric_limits<std::size_t>::max() - sizeof(Block))
         throw std::bad_alloc();
     auto *block =
-        ::new (::operator new(sizeof(Block) + size)) Block{nullptr, nullptr, ObjectKind::Card};
+        ::new (::operator new(sizeof(Block) + size)) Block{nullptr, nullptr, ObjectKind::Card, false};
     return block + 1;
 }
 void *ObjectPool::acquire(std::size_t size, ObjectKind kind) {
@@ -38,6 +39,29 @@ void *ObjectPool::acquire(std::size_t size, ObjectKind kind) {
     block->owner = this;
     block->kind = kind;
     return result;
+}
+void ObjectPool::rewind() noexcept {
+    free_ = {};
+    for (auto *block : blocks_)
+        block->placed = false;
+}
+void *ObjectPool::acquire_at(void *pointer, ObjectKind kind) {
+    if (requests >= fail_after)
+        throw std::bad_alloc();
+    auto *block = static_cast<Block *>(pointer) - 1;
+    if (block->owner != this || block->kind != kind || block->placed)
+        throw std::logic_error("object pool block cannot be given out again");
+    ++requests;
+    block->placed = true;
+    return pointer;
+}
+void ObjectPool::settle() noexcept {
+    for (auto *block : blocks_)
+        if (!block->placed) {
+            auto &head = free_[static_cast<std::size_t>(block->kind)];
+            block->next = head;
+            head = block;
+        }
 }
 void ObjectPool::release(void *pointer) noexcept {
     if (!pointer)
