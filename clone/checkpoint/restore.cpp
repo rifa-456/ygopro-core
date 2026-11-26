@@ -81,6 +81,7 @@ void duel_checkpoint::restore(std::optional<uint64_t> seed) {
             std::memcpy(patch.location, &pointer, sizeof(pointer));
         }
         target.last_status = native_->last_status;
+        target.kept_groups = native_->kept_groups;
         target.clone_constructing = false;
         if (seed)
             duel_clone::reseed(target, *seed);

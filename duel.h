@@ -54,6 +54,8 @@ class duel {
 public:
     ocg::memory::ObjectPool storage;
     std::shared_ptr<int> checkpoint_identity=std::make_shared<int>(0);
+    /** How many groups the last collection a checkpoint ran left (OCG_CreateCheckpoint). */
+    std::size_t kept_groups=0;
 	class duel_message {
 	private:
 		template<typename T>

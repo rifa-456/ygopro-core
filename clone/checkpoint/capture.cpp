@@ -21,6 +21,7 @@ duel_checkpoint::duel_checkpoint(duel &owner)
     saved.read_card_done_payload = owner.read_card_done_payload;
     duel_clone capture(owner, saved);
     capture.run_core();
+    saved.kept_groups = owner.kept_groups;
     copier_ = std::make_unique<duel_clone>(saved, owner);
     std::unordered_map<const void *, const void *> roots;
     for (auto [original, copy] : capture.objects) {
