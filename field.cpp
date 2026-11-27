@@ -218,7 +218,7 @@ void field::remove_card(card* pcard) {
 		break;
 	case LOCATION_DECK:
 		player[playerid].list_main.erase(player[playerid].list_main.begin() + pcard->current.sequence);
-		pduel->forced_deck_top.leave(playerid, pcard->fieldid);
+		pduel->forced_deck_top.leave(playerid, pcard);
 		reset_sequence(playerid, LOCATION_DECK);
 		if(!core.shuffle_check_disabled)
 			core.shuffle_deck_check[playerid] = true;

@@ -382,6 +382,26 @@ void replayed(Host &host) {
     read_top(*plain, 0, 3);
     require(card_draws(*plain) == 0, "a read drew without drawing set");
 }
+
+// With drawing set, each card that leaves a deck is listed by its id; the list survives a copy and a save.
+void departed(Host &host) {
+    auto source = setup(host, not_in_deck);
+    OCG_DuelDrawDeckTops(source.get(), 1);
+    const auto leaving = source->game_field->player[0].list_main.back()->cardid;
+    take_top(*source, 0);
+    require(source->forced_deck_top.departed[0] == std::vector<uint32_t>{leaving} &&
+                source->forced_deck_top.departed[1].empty(),
+            "the card that left the deck not listed");
+    auto copy = clone(*source, host);
+    auto loaded = ocg::persistence::load(ocg::persistence::save(*source), callbacks(host));
+    for (auto *d : {copy.get(), loaded.get()})
+        require(d->forced_deck_top.departed[0] == source->forced_deck_top.departed[0] &&
+                    d->forced_deck_top.departed[1].empty(),
+                "departures not carried");
+    auto plain = setup(host, not_in_deck);
+    take_top(*plain, 0);
+    require(plain->forced_deck_top.departed[0].empty(), "a card listed without drawing set");
+}
 }
 
 int main(int argc, char **argv) {
@@ -409,6 +429,7 @@ int main(int argc, char **argv) {
         kept_by_position(host);
         checked(host);
         replayed(host);
+        departed(host);
         require(host.errors.empty(), "script errors");
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

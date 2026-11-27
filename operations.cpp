@@ -440,7 +440,7 @@ bool field::process(Processors::Draw& arg) {
 			pcard->enable_field_effect(false);
 			pcard->cancel_field_effect();
 			player[playerid].list_main.pop_back();
-			pduel->forced_deck_top.leave(playerid, pcard->fieldid);
+			pduel->forced_deck_top.leave(playerid, pcard);
 			if(core.current_chain.size() > 0)
 				core.just_sent_cards.insert(pcard);
 			pcard->previous.controler = pcard->current.controler;
@@ -4816,7 +4816,7 @@ bool field::process(Processors::DiscardDeck& arg) {
 			pcard->enable_field_effect(false);
 			pcard->cancel_field_effect();
 			player[playerid].list_main.pop_back();
-			pduel->forced_deck_top.leave(playerid, pcard->fieldid);
+			pduel->forced_deck_top.leave(playerid, pcard);
 			if(core.current_chain.size() > 0)
 				core.just_sent_cards.insert(pcard);
 			pcard->previous.controler = pcard->current.controler;

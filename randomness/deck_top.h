@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 
+class card;
 class field;
 
 /** The cards each deck gives from its top, as the host forces them (YGO-Gym's fork).
@@ -23,7 +24,9 @@ class field;
     random pick forced by code, and any other read finds the card already there, recorded as a kept draw; a replay
     forces both like any chance result. So a host that rebuilds a logged duel gives each read the cards its log shows
     leaving the deck, step by step, and a look the log shows nothing of leaves the deck as it was. A drawn card keeps its
-    place until it leaves, the deck is shuffled, or it moves away from the top, and is then forgotten. */
+    place until it leaves, the deck is shuffled, or it moves away from the top, and is then forgotten. With drawing
+    set, every card that leaves a deck is listed for the host, which tells the cards its log names from those it does
+    not. */
 class duel_forced_deck_top {
   public:
     /** Before the duel reads the top count cards of player's deck, give the queued codes to those cards in order: the
@@ -36,10 +39,10 @@ class duel_forced_deck_top {
         cards are placed but no read reaches them, as inside a script's check of whether an effect could be activated
         or a condition holds, which is hypothetical. */
     void prepare(field &owner, uint8_t player, uint32_t count, bool taking, bool reading = true);
-    /** The card with fieldid left player's deck. Its code is used up if a read of the top reached it; a card taken from
-        anywhere else in the deck, as a search takes one, only frees its code for another copy, since the deck still
-        gives that code from its top. */
-    void leave(uint8_t player, uint32_t fieldid) noexcept;
+    /** The card left player's deck. Its code is used up if a read of the top reached it; a card taken from anywhere
+        else in the deck, as a search takes one, only frees its code for another copy, since the deck still gives that
+        code from its top. With drawing set, the card is listed as departed. */
+    void leave(uint8_t player, const card *pcard);
     /** The card with fieldid moved inside player's deck; anywhere but its top, the code placed on it is free again, or
         forgotten if a read drew it. */
     void moved(uint8_t player, uint32_t fieldid, bool to_top) noexcept;
@@ -62,6 +65,9 @@ class duel_forced_deck_top {
     uint32_t missing[2] = {0, 0};
     /** Whether a read past the queued codes draws its cards as random picks. */
     bool drawing = false;
+    /** Per player, the ids (card::cardid) of the cards that left the deck while drawing was set, first to last; the host
+        reads and clears them. */
+    std::vector<uint32_t> departed[2];
 
   private:
     /** Removes the code at entry of player's queue. */

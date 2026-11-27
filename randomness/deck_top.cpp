@@ -127,9 +127,12 @@ void duel_forced_deck_top::erase(uint8_t player, std::size_t entry) noexcept {
     drawn[player].erase(drawn[player].begin() + at);
 }
 
-void duel_forced_deck_top::leave(uint8_t player, uint32_t fieldid) noexcept {
+void duel_forced_deck_top::leave(uint8_t player, const card *pcard) {
     if (player > 1)
         return;
+    if (drawing)
+        departed[player].push_back(pcard->cardid);
+    const auto fieldid = pcard->fieldid;
     auto &on = placed[player];
     const auto entry = std::find(on.begin(), on.end(), fieldid);
     if (entry == on.end())

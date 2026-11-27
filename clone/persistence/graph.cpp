@@ -134,6 +134,7 @@ void duel_archive::metadata() {
     io(d.forced_deck_top.drawn);
     io(d.forced_deck_top.missing);
     io(d.forced_deck_top.drawing);
+    io(d.forced_deck_top.departed);
     io(d.has_ended);
     io(d.last_status);
 }
