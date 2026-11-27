@@ -55,4 +55,5 @@ void duel_clone::copy_metadata() {
     d.messages=source.messages;d.random=source.random;d.has_ended=source.has_ended;
     d.random_results=source.random_results;
     d.forced_deck_top=source.forced_deck_top;
+    d.reads=source.reads;
 }

@@ -22,6 +22,7 @@
 #include "RNG/Xoshiro256.hpp"
 #include "randomness/results.h"
 #include "randomness/deck_top.h"
+#include "watch/reads.h"
 
 class card;
 class effect;
@@ -78,6 +79,7 @@ public:
 	int last_status = -1;
 	duel_random_results random_results;
 	duel_forced_deck_top forced_deck_top;
+	duel_reads reads;
 	std::vector<uint8_t> buff;
 	std::vector<uint8_t> query_buffer;
 	field* game_field{};

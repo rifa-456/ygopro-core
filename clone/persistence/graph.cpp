@@ -137,6 +137,10 @@ void duel_archive::metadata() {
     io(d.forced_deck_top.drawing);
     io(d.forced_deck_top.sorting);
     io(d.forced_deck_top.departed);
+    io(d.reads.field_ids);
+    io(d.reads.piles);
+    io(d.reads.since);
+    io(d.reads.watching);
     io(d.has_ended);
     io(d.last_status);
 }

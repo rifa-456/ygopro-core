@@ -52,6 +52,7 @@ ocgcore_src = files([
     'identity/reidentify.cpp',
     'randomness/results.cpp',
     'randomness/deck_shuffles.cpp',
+    'watch/reads.cpp',
 
 	'card.cpp',
 	'duel.cpp',

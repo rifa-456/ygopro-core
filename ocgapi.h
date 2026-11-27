@@ -101,6 +101,12 @@ OCGAPI int OCG_DuelForceDeckTop(OCG_Duel duel, uint8_t player, const uint32_t* c
    and a shuffled deck settles in one fixed order of its cards, so no run's shuffles decide which card a read the host
    names nothing for finds. Off by default, so a duel's draws are its shuffles' alone. */
 OCGAPI int OCG_DuelDrawDeckTops(OCG_Duel duel, int enabled);
+/* From now on, note each call by which a script is handed a field id (Card.GetFieldID, Card.GetRealFieldID,
+   Effect.GetFieldID) or learns the order of a hand, Graveyard, banished pile or Extra Deck (Card.GetSequence or
+   Card.GetPreviousSequence of a card there, Duel.GetFieldCard there), in the duel's state, which a copy keeps; the
+   notes so far are dropped, and the count of field ids handed out is kept. A host that keys states by the order of
+   their field ids, or by the cards a pile holds, tells by them which states a script may have told apart. */
+OCGAPI int OCG_DuelWatchReads(OCG_Duel duel);
 /* Write how many queued codes each player's deck has still to give to left[0] and left[1], and how many it did not
    hold when a draw or a mill took its top to missing[0] and missing[1]. */
 OCGAPI int OCG_DuelGetDeckTopStatus(OCG_Duel duel, uint32_t* left, uint32_t* missing);

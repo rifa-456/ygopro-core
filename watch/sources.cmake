@@ -1,0 +1,3 @@
+set(OCG_WATCH_SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/reads.cpp"
+)
