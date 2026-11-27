@@ -24,9 +24,11 @@ class field;
     random pick forced by code, and any other read finds the card already there, recorded as a kept draw; a replay
     forces both like any chance result. So a host that rebuilds a logged duel gives each read the cards its log shows
     leaving the deck, step by step, and a look the log shows nothing of leaves the deck as it was. A drawn card keeps its
-    place until it leaves, the deck is shuffled, or it moves away from the top, and is then forgotten. With drawing
-    set, every card that leaves a deck is listed for the host, which tells the cards its log names from those it does
-    not. */
+    place until it leaves, the deck is shuffled, or it moves away from the top, and is then forgotten.
+    With drawing set, a shuffle also draws nothing (duel_random_results::fixed_shuffles) and the deck then settles in one
+    fixed order of its cards, so two runs that shuffled at other moments or other times hold their unseen cards alike,
+    and a read the host names nothing for finds the same card in each. Every card that leaves a deck is listed for the
+    host, which tells the cards its log names from those it does not. */
 class duel_forced_deck_top {
   public:
     /** Before the duel reads the top count cards of player's deck, give the queued codes to those cards in order: the
@@ -46,9 +48,12 @@ class duel_forced_deck_top {
     /** The card with fieldid moved inside player's deck; anywhere but its top, the code placed on it is free again, or
         forgotten if a read drew it. */
     void moved(uint8_t player, uint32_t fieldid, bool to_top) noexcept;
-    /** player's deck was shuffled, so every code placed on it is free again, and every code a read drew is forgotten. */
+    /** player's deck was shuffled, so every code placed on it is free again, and every code a read drew is forgotten.
+        With drawing set, the deck is to be sorted into its fixed order when it next settles. */
     void release(uint8_t player) noexcept;
-    /** Place every free code each player's deck holds, as a read of all of them that takes nothing would. */
+    /** Place every free code each player's deck holds, as a read of all of them that takes nothing would. A deck
+        shuffled since it last settled is first sorted into its fixed order: by a mix of each card's id, which no move
+        changes, so the order depends on which cards the deck holds and on nothing a run did. */
     void settle(field &owner);
 
     /** Placed on no card. Field ids start at 1. */
@@ -65,6 +70,8 @@ class duel_forced_deck_top {
     uint32_t missing[2] = {0, 0};
     /** Whether a read past the queued codes draws its cards as random picks. */
     bool drawing = false;
+    /** Per player, whether the deck was shuffled since it last settled while drawing was set. */
+    bool sorting[2] = {false, false};
     /** Per player, the ids (card::cardid) of the cards that left the deck while drawing was set, first to last; the host
         reads and clears them. */
     std::vector<uint32_t> departed[2];

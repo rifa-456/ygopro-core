@@ -383,6 +383,39 @@ void replayed(Host &host) {
     require(card_draws(*plain) == 0, "a read drew without drawing set");
 }
 
+std::vector<uint32_t> deck_ids(duel &d, uint8_t player) {
+    std::vector<uint32_t> ids;
+    for (const auto *pcard : d.game_field->player[player].list_main)
+        ids.push_back(pcard->cardid);
+    return ids;
+}
+
+// With drawing set, a shuffle draws nothing and the deck settles in one fixed order of its cards: decks holding the
+// same cards in other orders, shuffled other numbers of times, end alike, and the duel's random state stays as it was.
+void fixed_order(Host &host) {
+    auto source = setup(host, not_in_deck);
+    OCG_DuelDrawDeckTops(source.get(), 1);
+    OCG_DuelRecordRandomResults(source.get());
+    auto copy = clone(*source, host);
+    auto unshuffled = clone(*source, host);
+    auto &deck = copy->game_field->player[0].list_main;
+    std::reverse(deck.begin(), deck.end());
+    copy->game_field->reset_sequence(0, LOCATION_DECK);
+    source->game_field->shuffle(0, LOCATION_DECK);
+    copy->game_field->shuffle(0, LOCATION_DECK);
+    copy->game_field->shuffle(0, LOCATION_DECK);
+    require(deck_ids(*source, 0) == deck_ids(*copy, 0), "two shuffled decks of the same cards differ");
+    require(deck_ids(*source, 0) != deck_ids(*unshuffled, 0), "a shuffle left the deck in its order");
+    require(source->random_results.recorded.empty(), "a shuffle recorded a draw");
+    require(source->get_next_integer(0, 1000000) == unshuffled->get_next_integer(0, 1000000),
+            "a shuffle moved the random state");
+    auto plain = setup(host, not_in_deck);
+    auto plain_copy = clone(*plain, host);
+    plain->game_field->shuffle(0, LOCATION_DECK);
+    require(plain->get_next_integer(0, 1000000) != plain_copy->get_next_integer(0, 1000000),
+            "a shuffle without drawing set drew nothing");
+}
+
 // With drawing set, each card that leaves a deck is listed by its id; the list survives a copy and a save.
 void departed(Host &host) {
     auto source = setup(host, not_in_deck);
@@ -392,12 +425,14 @@ void departed(Host &host) {
     require(source->forced_deck_top.departed[0] == std::vector<uint32_t>{leaving} &&
                 source->forced_deck_top.departed[1].empty(),
             "the card that left the deck not listed");
+    source->game_field->shuffle(0, LOCATION_DECK);
+    source->forced_deck_top.sorting[1] = true;
     auto copy = clone(*source, host);
     auto loaded = ocg::persistence::load(ocg::persistence::save(*source), callbacks(host));
     for (auto *d : {copy.get(), loaded.get()})
         require(d->forced_deck_top.departed[0] == source->forced_deck_top.departed[0] &&
-                    d->forced_deck_top.departed[1].empty(),
-                "departures not carried");
+                    d->forced_deck_top.sorting[1] && d->random_results.fixed_shuffles,
+                "departures, a sort under way or fixed shuffles not carried");
     auto plain = setup(host, not_in_deck);
     take_top(*plain, 0);
     require(plain->forced_deck_top.departed[0].empty(), "a card listed without drawing set");
@@ -429,6 +464,7 @@ int main(int argc, char **argv) {
         kept_by_position(host);
         checked(host);
         replayed(host);
+        fixed_order(host);
         departed(host);
         require(host.errors.empty(), "script errors");
     } catch (const std::exception &error) {

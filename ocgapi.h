@@ -97,8 +97,9 @@ OCGAPI int OCG_DuelForceDeckTop(OCG_Duel duel, uint8_t player, const uint32_t* c
 /* With enabled nonzero, make each read of a deck's top that reaches past the queued codes draw each further card as a
    random pick from the cards at and below its place, recorded and forced like any other random pick (an OCG_DRAW_NAMED
    draw for a card the host names, an OCG_DRAW_KEPT one for any other): a host that rebuilds a logged duel forces the cards the log shows, or the results a run drew. A drawn card
-   keeps its place until it leaves, the deck is shuffled, or it moves away from the top. Off by default, so a duel's
-   draws are its shuffles' alone. */
+   keeps its place until it leaves, the deck is shuffled, or it moves away from the top. A shuffle then draws nothing
+   and a shuffled deck settles in one fixed order of its cards, so no run's shuffles decide which card a read the host
+   names nothing for finds. Off by default, so a duel's draws are its shuffles' alone. */
 OCGAPI int OCG_DuelDrawDeckTops(OCG_Duel duel, int enabled);
 /* Write how many queued codes each player's deck has still to give to left[0] and left[1], and how many it did not
    hold when a draw or a mill took its top to missing[0] and missing[1]. */

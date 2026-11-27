@@ -127,6 +127,7 @@ void duel_archive::metadata() {
     for (auto &result : d.random_results.recorded)
         stream_.scalar(result);
     io(d.random_results.recording);
+    io(d.random_results.fixed_shuffles);
     io(d.random_results.refused);
     io(d.forced_deck_top.codes);
     io(d.forced_deck_top.placed);
@@ -134,6 +135,7 @@ void duel_archive::metadata() {
     io(d.forced_deck_top.drawn);
     io(d.forced_deck_top.missing);
     io(d.forced_deck_top.drawing);
+    io(d.forced_deck_top.sorting);
     io(d.forced_deck_top.departed);
     io(d.has_ended);
     io(d.last_status);

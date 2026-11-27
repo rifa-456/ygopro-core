@@ -49,12 +49,14 @@ class duel_random_results {
         uint32_t outer_;
     };
 
-    /** Whether the next draw comes here: results are forced or recorded, and no draw is under way. */
+    /** Whether the next draw comes here: results are forced or recorded, or a shuffle's draws are fixed, and no draw
+        is under way. */
     bool intercepts() const noexcept {
-        return !drawing_ && (recording || !forced.empty() || !chances.empty() || !coins.empty() || !dice.empty());
+        return !drawing_ && (recording || !forced.empty() || !chances.empty() || !coins.empty() || !dice.empty() ||
+                             (fixed_shuffles && shuffles_ > 0));
     }
-    /** The result of a draw in [low, high]: the next forced one, a chance result first, then one forced for its kind,
-        or else one from the duel's random state. */
+    /** The result of a draw in [low, high]: low for a shuffle's draw while shuffles are fixed, else the next forced
+        one, a chance result first, then one forced for its kind, or else one from the duel's random state. */
     int32_t next(duel &owner, int32_t low, int32_t high);
     /** The result of a draw in [low, high] that, unless a result is forced, takes otherwise rather than the duel's
         random state. */
@@ -91,6 +93,11 @@ class duel_random_results {
     /** Every draw since recording started. */
     std::vector<OCG_RandomResult> recorded;
     bool recording = false;
+    /** Whether a shuffle draws nothing: each of its draws takes its lowest result, so the shuffle moves no card,
+        records no draw and leaves the duel's random state as it was. A host that rebuilds a logged duel sets it with
+        the deck tops it forces (OCG_DuelDrawDeckTops), and a shuffled deck then takes the one order its forced top gives
+        it, so no run's shuffles decide what it holds where. */
+    bool fixed_shuffles = false;
     /** Whether a forced result fell outside its draw's range. */
     bool refused = false;
 

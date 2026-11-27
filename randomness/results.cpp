@@ -27,6 +27,8 @@ int32_t duel_random_results::next(duel &owner, int32_t low, int32_t high) {
 }
 
 int32_t duel_random_results::next_or(duel &owner, int32_t low, int32_t high, int32_t otherwise) {
+    if (fixed_shuffles && shuffles_ > 0)
+        return low;
     int32_t result = 0;
     bool was_forced = false;
     const bool chance = shuffles_ == 0;

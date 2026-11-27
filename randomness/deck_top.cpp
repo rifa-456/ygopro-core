@@ -17,6 +17,15 @@ bool has_code(const card *pcard, uint32_t code) {
 bool holds_code(const std::vector<uint32_t> &placed, const card *pcard) {
     return std::find(placed.begin(), placed.end(), pcard->fieldid) != placed.end();
 }
+
+// The place of a card in a shuffled deck's fixed order: SplitMix64's finalizer (Steele, Lea and Flood 2014) of its id, a
+// bijection, so no two cards tie and the order looks shuffled though no draw made it.
+uint64_t fixed_place(const card *pcard) {
+    uint64_t mixed = pcard->cardid + 0x9E3779B97F4A7C15ULL;
+    mixed = (mixed ^ (mixed >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    mixed = (mixed ^ (mixed >> 27)) * 0x94D049BB133111EBULL;
+    return mixed ^ (mixed >> 31);
+}
 }
 
 void duel_forced_deck_top::prepare(field &owner, uint8_t player, uint32_t count, bool taking, bool reading) {
@@ -169,11 +178,21 @@ void duel_forced_deck_top::release(uint8_t player) noexcept {
             erase(player, entry);
     std::fill(placed[player].begin(), placed[player].end(), not_placed);
     std::fill(read[player].begin(), read[player].end(), 0);
+    if (drawing)
+        sorting[player] = true;
 }
 
 void duel_forced_deck_top::settle(field &owner) {
-    for (uint8_t player = 0; player < 2; ++player)
+    for (uint8_t player = 0; player < 2; ++player) {
+        if (sorting[player]) {
+            sorting[player] = false;
+            auto &deck = owner.player[player].list_main;
+            std::sort(deck.begin(), deck.end(),
+                      [](const card *one, const card *other) { return fixed_place(one) < fixed_place(other); });
+            owner.reset_sequence(player, LOCATION_DECK);
+        }
         prepare(owner, player, static_cast<uint32_t>(codes[player].size()), false, false);
+    }
 }
 
 int OCG_DuelForceDeckTop(OCG_Duel ocg_duel, uint8_t player, const uint32_t *codes, uint32_t count) {
@@ -198,7 +217,9 @@ int OCG_DuelForceDeckTop(OCG_Duel ocg_duel, uint8_t player, const uint32_t *code
 int OCG_DuelDrawDeckTops(OCG_Duel ocg_duel, int enabled) {
     if (!ocg_duel)
         return OCG_RANDOM_INVALID_ARGUMENT;
-    static_cast<duel *>(ocg_duel)->forced_deck_top.drawing = enabled != 0;
+    auto &target = *static_cast<duel *>(ocg_duel);
+    target.forced_deck_top.drawing = enabled != 0;
+    target.random_results.fixed_shuffles = enabled != 0;
     return OCG_RANDOM_SUCCESS;
 }
 
