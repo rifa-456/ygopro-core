@@ -56,4 +56,6 @@ void duel_clone::copy_metadata() {
     d.random_results=source.random_results;
     d.forced_deck_top=source.forced_deck_top;
     d.reads=source.reads;
+    // A host's query of refusals is no part of the duel's state.
+    d.refusals={};
 }

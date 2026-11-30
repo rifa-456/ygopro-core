@@ -144,22 +144,22 @@ int32_t effect::check_count_limit(uint8_t playerid) const {
 // for triggering effects, it checks EFFECT_FLAG_DAMAGE_STEP, EFFECT_FLAG_SET_AVAILABLE
 int32_t effect::is_activateable(uint8_t playerid, const tevent& e, int32_t neglect_cond, int32_t neglect_cost, int32_t neglect_target, int32_t neglect_loc, int32_t neglect_faceup) {
 	if(!(type & EFFECT_TYPE_ACTIONS))
-		return FALSE;
+		return pduel->refusals.no(refusal::not_an_action, this);
 	if(!check_count_limit(playerid))
-		return FALSE;
+		return pduel->refusals.no(refusal::count_limit, this);
 	if (!is_flag(EFFECT_FLAG_FIELD_ONLY)) {
 		if (type & EFFECT_TYPE_ACTIVATE) {
 			if((handler->current.controler != playerid) && !(flag[0] & EFFECT_FLAG_BOTH_SIDE))
-				return FALSE;
+				return pduel->refusals.no(refusal::not_controller, this);
 			if(pduel->game_field->check_unique_onfield(handler, playerid, LOCATION_SZONE))
-				return FALSE;
+				return pduel->refusals.no(refusal::unique_on_field, this);
 			if(!(handler->data.type & TYPE_COUNTER)) {
 				if((code < 1132 || code > 1149) && pduel->game_field->infos.phase == PHASE_DAMAGE && !is_flag(EFFECT_FLAG_DAMAGE_STEP)
 					&& !pduel->game_field->get_cteffect(this, playerid, FALSE))
-					return FALSE;
+					return pduel->refusals.no(refusal::damage_step, this);
 				if((code < 1134 || code > 1136) && pduel->game_field->infos.phase == PHASE_DAMAGE_CAL && !is_flag(EFFECT_FLAG_DAMAGE_CAL)
 					&& !pduel->game_field->get_cteffect(this, playerid, FALSE))
-					return FALSE;
+					return pduel->refusals.no(refusal::damage_calculation, this);
 			}
 			uint32_t zone = 0xff;
 			if(!(handler->data.type & (TYPE_FIELD | TYPE_PENDULUM)) && is_flag(EFFECT_FLAG_LIMIT_ZONE)) {
@@ -172,28 +172,28 @@ int32_t effect::is_activateable(uint8_t playerid, const tevent& e, int32_t negle
 				pduel->lua->add_param<LuaParam::INT>(e.reason_player);
 				zone = get_value(7);
 				if(!zone)
-					return FALSE;
+					return pduel->refusals.no(refusal::no_zone, this);
 			}
 			// additional check for each location
 			if(handler->current.location == LOCATION_SZONE) {
 				if(handler->is_position(POS_FACEUP))
-					return FALSE;
+					return pduel->refusals.no(refusal::already_face_up, this);
 				if(handler->equiping_target)
-					return FALSE;
+					return pduel->refusals.no(refusal::equipping, this);
 				if(!(handler->data.type & (TYPE_FIELD | TYPE_PENDULUM)) && is_flag(EFFECT_FLAG_LIMIT_ZONE) && !(zone & (1u << handler->current.sequence)))
-					return FALSE;
+					return pduel->refusals.no(refusal::zone_not_allowed, this);
 			} else {
 				if(!(((handler->data.type & TYPE_FIELD) && (!is_flag(EFFECT_FLAG_LIMIT_ZONE) && value<=0)) || (!is_flag(EFFECT_FLAG_LIMIT_ZONE) && (value & LOCATION_FZONE)) || (!is_flag(EFFECT_FLAG_LIMIT_ZONE) && (value & LOCATION_HAND)))) {
 					if (!is_flag(EFFECT_FLAG_LIMIT_ZONE) && (value & LOCATION_MZONE)) {
 						if (pduel->game_field->get_useable_count(handler, playerid, LOCATION_MZONE, playerid, LOCATION_REASON::TOFIELD) <= 0)
-							return FALSE;
+							return pduel->refusals.no(refusal::no_monster_zone, this);
 					} else if ((handler->data.type & TYPE_PENDULUM) || (!is_flag(EFFECT_FLAG_LIMIT_ZONE) && (value & LOCATION_PZONE))) {
 						if(!pduel->game_field->is_location_useable(playerid, LOCATION_PZONE, 0)
 							&& !pduel->game_field->is_location_useable(playerid, LOCATION_PZONE, 1))
-						return FALSE;
+						return pduel->refusals.no(refusal::no_pendulum_zone, this);
 					} else {
 						if (pduel->game_field->get_useable_count(handler, playerid, LOCATION_SZONE, playerid, LOCATION_REASON::TOFIELD, zone) <= 0)
-							return FALSE;
+							return pduel->refusals.no(refusal::no_spell_zone, this);
 					}
 				}
 			}
@@ -206,7 +206,7 @@ int32_t effect::is_activateable(uint8_t playerid, const tevent& e, int32_t negle
 					if((handler->data.type & TYPE_QUICKPLAY) || handler->is_affected_by_effect(EFFECT_BECOME_QUICK))
 						ecode = EFFECT_QP_ACT_IN_NTPHAND;
 					else
-						return FALSE;
+						return pduel->refusals.no(refusal::normal_spell_off_turn, this);
 				}
 			} else if(handler->current.location == LOCATION_SZONE) {
 				if((handler->data.type & TYPE_TRAP) && handler->get_status(STATUS_SET_TURN))
@@ -225,67 +225,67 @@ int32_t effect::is_activateable(uint8_t playerid, const tevent& e, int32_t negle
 					}
 				}
 				if(!available)
-					return FALSE;
+					return pduel->refusals.no(refusal::needs_permission, this);
 			}
 			if(handler->is_status(STATUS_FORBIDDEN))
-				return FALSE;
+				return pduel->refusals.no(refusal::forbidden, this);
 			if(handler->is_affected_by_effect(EFFECT_CANNOT_TRIGGER))
-				return FALSE;
+				return pduel->refusals.no(refusal::cannot_trigger, this);
 		} else if(!(type & EFFECT_TYPE_CONTINUOUS)) {
 			card* phandler = get_handler();
 			if(!pduel->game_field->is_flag(DUEL_TRIGGER_WHEN_PRIVATE_KNOWLEDGE) && !(phandler->get_type() & TYPE_MONSTER) && (get_active_type() & TYPE_MONSTER))
-				return FALSE;
+				return pduel->refusals.no(refusal::private_knowledge, this);
 			if(!is_flag(EFFECT_FLAG2_CONTINUOUS_EQUIP) && (phandler->get_type() & TYPE_CONTINUOUS) && (phandler->get_type() & TYPE_EQUIP))
-				return FALSE;
+				return pduel->refusals.no(refusal::continuous_equip, this);
 			if(!neglect_faceup && (phandler->current.location & (LOCATION_ONFIELD | LOCATION_REMOVED))) {
 				if(!phandler->is_position(POS_FACEUP) && !is_flag(EFFECT_FLAG_SET_AVAILABLE))
-					return FALSE;
+					return pduel->refusals.no(refusal::face_down, this);
 				if(phandler->is_position(POS_FACEUP) && !phandler->is_status(STATUS_EFFECT_ENABLED))
-					return FALSE;
+					return pduel->refusals.no(refusal::not_enabled, this);
 			}
 			if(!(type & (EFFECT_TYPE_FLIP | EFFECT_TYPE_TRIGGER_F)) && !((type & EFFECT_TYPE_TRIGGER_O) && (type & EFFECT_TYPE_SINGLE))) {
 				if((code < 1132 || code > 1149) && pduel->game_field->infos.phase == PHASE_DAMAGE && !is_flag(EFFECT_FLAG_DAMAGE_STEP))
-					return FALSE;
+					return pduel->refusals.no(refusal::damage_step, this);
 				if((code < 1134 || code > 1136) && pduel->game_field->infos.phase == PHASE_DAMAGE_CAL && !is_flag(EFFECT_FLAG_DAMAGE_CAL))
-					return FALSE;
+					return pduel->refusals.no(refusal::damage_calculation, this);
 			}
 			if(phandler->current.location == LOCATION_OVERLAY)
-				return FALSE;
+				return pduel->refusals.no(refusal::in_overlay, this);
 			if((type & EFFECT_TYPE_FIELD) && (phandler->current.controler != playerid) && !is_flag(EFFECT_FLAG_BOTH_SIDE | EFFECT_FLAG_EVENT_PLAYER))
-				return FALSE;
+				return pduel->refusals.no(refusal::not_controller, this);
 			if(!pduel->game_field->is_flag(DUEL_TRIGGER_WHEN_PRIVATE_KNOWLEDGE) && !pduel->game_field->is_flag(DUEL_RETURN_TO_DECK_TRIGGERS) &&
 			   (phandler->current.location == LOCATION_DECK
 				|| (phandler->current.location == LOCATION_EXTRA && (phandler->current.position & POS_FACEDOWN)))) {
 				if((type & EFFECT_TYPE_SINGLE) && code != EVENT_TO_DECK)
-					return FALSE;
+					return pduel->refusals.no(refusal::hidden_card, this);
 				if((type & EFFECT_TYPE_FIELD) && !(range & (LOCATION_DECK | LOCATION_EXTRA)))
-					return FALSE;
+					return pduel->refusals.no(refusal::hidden_card, this);
 			}
 			if(phandler->is_status(STATUS_FORBIDDEN))
-				return FALSE;
+				return pduel->refusals.no(refusal::forbidden, this);
 			if(phandler->is_affected_by_effect(EFFECT_CANNOT_TRIGGER))
-				return FALSE;
+				return pduel->refusals.no(refusal::cannot_trigger, this);
 		} else {
 			card* phandler = get_handler();
 			if((type & EFFECT_TYPE_FIELD) && phandler->is_status(STATUS_BATTLE_DESTROYED))
-				return FALSE;
+				return pduel->refusals.no(refusal::battle_destroyed, this);
 			if(((type & EFFECT_TYPE_FIELD) || ((type & EFFECT_TYPE_SINGLE) && is_flag(EFFECT_FLAG_SINGLE_RANGE))) && (phandler->current.location & LOCATION_ONFIELD)
 			        && (!phandler->is_position(POS_FACEUP) || !phandler->is_status(STATUS_EFFECT_ENABLED)))
-				return FALSE;
+				return pduel->refusals.no(refusal::not_enabled, this);
 			if((type & EFFECT_TYPE_SINGLE) && is_flag(EFFECT_FLAG_SINGLE_RANGE) && !in_range(phandler))
-				return FALSE;
+				return pduel->refusals.no(refusal::not_in_range, this);
 			if(is_flag(EFFECT_FLAG_OWNER_RELATE) && is_can_be_forbidden() && owner->is_status(STATUS_FORBIDDEN))
-				return FALSE;
+				return pduel->refusals.no(refusal::forbidden, this);
 			if(phandler == owner && is_can_be_forbidden() && phandler->is_status(STATUS_FORBIDDEN))
-				return FALSE;
+				return pduel->refusals.no(refusal::forbidden, this);
 			if(is_flag(EFFECT_FLAG_OWNER_RELATE) && !is_flag(EFFECT_FLAG_CANNOT_DISABLE) && owner->is_status(STATUS_DISABLED))
-				return FALSE;
+				return pduel->refusals.no(refusal::disabled, this);
 			if(phandler == owner && !is_flag(EFFECT_FLAG_CANNOT_DISABLE) && phandler->is_status(STATUS_DISABLED))
-				return FALSE;
+				return pduel->refusals.no(refusal::disabled, this);
 		}
 	} else {
 		if((get_owner_player() != playerid) && !is_flag(EFFECT_FLAG_BOTH_SIDE))
-			return FALSE;
+			return pduel->refusals.no(refusal::not_owner, this);
 	}
 	pduel->game_field->save_lp_cost();
 	effect* oreason = pduel->game_field->core.reason_effect;
@@ -310,7 +310,7 @@ int32_t effect::is_action_check(uint8_t playerid) {
 		pduel->lua->add_param<LuaParam::EFFECT>(this);
 		pduel->lua->add_param<LuaParam::INT>(playerid);
 		if(peff->check_value_condition(2))
-			return FALSE;
+			return pduel->refusals.no(refusal::cannot_activate, peff);
 	}
 	eset.clear();
 	pduel->game_field->filter_player_effect(playerid, EFFECT_ACTIVATE_COST, &eset);
@@ -324,14 +324,14 @@ int32_t effect::is_action_check(uint8_t playerid) {
 		pduel->lua->add_param<LuaParam::EFFECT>(this);
 		pduel->lua->add_param<LuaParam::INT>(playerid);
 		if(!pduel->lua->check_condition(peff->cost, 3))
-			return FALSE;
+			return pduel->refusals.no(refusal::activate_cost, peff);
 	}
 	return TRUE;
 }
 // check functions: condition, cost(chk=0), target(chk=0)
 int32_t effect::is_activate_ready(effect* reason_effect, uint8_t playerid, const tevent& e, int32_t neglect_cond, int32_t neglect_cost, int32_t neglect_target) {
 	if(!is_in_range_of_symbolic_mzone(reason_effect->get_handler())) {
-		return FALSE;
+		return pduel->refusals.no(refusal::symbolic_zone, this);
 	}
 	if(!neglect_cond && condition) {
 		pduel->lua->add_param<LuaParam::EFFECT>(reason_effect);
@@ -343,7 +343,7 @@ int32_t effect::is_activate_ready(effect* reason_effect, uint8_t playerid, const
 		pduel->lua->add_param<LuaParam::INT>(e.reason);
 		pduel->lua->add_param<LuaParam::INT>(e.reason_player);
 		if(!pduel->lua->check_condition(condition, 8)) {
-			return FALSE;
+			return pduel->refusals.no(refusal::condition, this);
 		}
 	}
 	if(!neglect_cost && cost && !(type & EFFECT_TYPE_CONTINUOUS)) {
@@ -357,7 +357,7 @@ int32_t effect::is_activate_ready(effect* reason_effect, uint8_t playerid, const
 		pduel->lua->add_param<LuaParam::INT>(e.reason_player);
 		pduel->lua->add_param<LuaParam::INT>(0);
 		if(!pduel->lua->check_condition(cost, 9)) {
-			return FALSE;
+			return pduel->refusals.no(refusal::cost, this);
 		}
 	}
 	if(!neglect_target && target) {
@@ -371,7 +371,7 @@ int32_t effect::is_activate_ready(effect* reason_effect, uint8_t playerid, const
 		pduel->lua->add_param<LuaParam::INT>(e.reason_player);
 		pduel->lua->add_param<LuaParam::INT>(0);
 		if(!pduel->lua->check_condition(target, 9)) {
-			return FALSE;
+			return pduel->refusals.no(refusal::target, this);
 		}
 	}
 	return TRUE;

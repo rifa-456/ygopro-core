@@ -23,6 +23,7 @@
 #include "randomness/results.h"
 #include "randomness/deck_top.h"
 #include "watch/reads.h"
+#include "why/refusals.h"
 
 class card;
 class effect;
@@ -80,6 +81,7 @@ public:
 	duel_random_results random_results;
 	duel_forced_deck_top forced_deck_top;
 	duel_reads reads;
+	duel_refusals refusals;
 	std::vector<uint8_t> buff;
 	std::vector<uint8_t> query_buffer;
 	field* game_field{};
