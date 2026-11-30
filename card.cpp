@@ -3167,7 +3167,7 @@ int32_t card::is_summonable(effect* peffect, uint8_t min_tribute, uint32_t zone,
 // return: whether playerid can summon this or not
 int32_t card::is_can_be_summoned(uint8_t playerid, uint8_t ignore_count, effect* peffect, uint8_t min_tribute, uint32_t zone) {
 	if(!is_summonable_card())
-		return FALSE;
+		return pduel->refusals.no(refusal::not_summonable_card, nullptr);
 	{
 		auto reason_effect = pduel->game_field->core.reason_effect;
 		if(reason_effect && reason_effect->get_handler() == this)
@@ -3175,13 +3175,13 @@ int32_t card::is_can_be_summoned(uint8_t playerid, uint8_t ignore_count, effect*
 	}
 	if(!ignore_count && (pduel->game_field->core.extra_summon[playerid] || !is_affected_by_effect(EFFECT_EXTRA_SUMMON_COUNT))
 					&& pduel->game_field->core.summon_count[playerid] >= pduel->game_field->get_summon_count_limit(playerid))
-		return FALSE;
+		return pduel->refusals.no(refusal::summon_count, nullptr);
 	if(is_status(STATUS_FORBIDDEN))
-		return FALSE;
+		return pduel->refusals.no(refusal::forbidden, nullptr);
 	pduel->game_field->save_lp_cost();
 	if(!check_cost_condition(EFFECT_SUMMON_COST, playerid)) {
 		pduel->game_field->restore_lp_cost();
-		return FALSE;
+		return pduel->refusals.no(refusal::summon_cost, nullptr);
 	}
 	if(current.location == LOCATION_MZONE) {
 		if(is_position(POS_FACEDOWN)
@@ -3190,24 +3190,24 @@ int32_t card::is_can_be_summoned(uint8_t playerid, uint8_t ignore_count, effect*
 						|| !pduel->game_field->is_player_can_summon(SUMMON_TYPE_GEMINI, playerid, this, playerid)
 						|| is_affected_by_effect(EFFECT_CANNOT_SUMMON)) {
 			pduel->game_field->restore_lp_cost();
-			return FALSE;
+			return pduel->refusals.no(refusal::cannot_summon, nullptr);
 		}
 	} else {
 		if(is_affected_by_effect(EFFECT_CANNOT_SUMMON)) {
 			pduel->game_field->restore_lp_cost();
-			return FALSE;
+			return pduel->refusals.no(refusal::cannot_summon, nullptr);
 		}
 		effect_set proc;
 		int32_t res = filter_summon_procedure(playerid, &proc, ignore_count, min_tribute, zone);
 		if(peffect) {
 			if(res < 0 || !check_summon_procedure(peffect, playerid, ignore_count, min_tribute, zone)) {
 				pduel->game_field->restore_lp_cost();
-				return FALSE;
+				return pduel->refusals.no(refusal::summon_procedure, peffect);
 			}
 		} else {
 			if(!proc.size() && (!res || res == -2)) {
 				pduel->game_field->restore_lp_cost();
-				return FALSE;
+				return pduel->refusals.no(refusal::no_procedure, nullptr);
 			}
 		}
 	}
@@ -3267,30 +3267,30 @@ int32_t card::get_set_tribute_count() {
 }
 int32_t card::is_can_be_flip_summoned(uint8_t playerid) {
 	if(is_status(STATUS_FORM_CHANGED))
-		return FALSE;
+		return pduel->refusals.no(refusal::form_changed, nullptr);
 	if((is_status(STATUS_SUMMON_TURN) || is_status(STATUS_FLIP_SUMMON_TURN) || is_status(STATUS_SPSUMMON_TURN)) &&
 		(summon.player == current.controler || !pduel->game_field->is_flag(DUEL_CAN_REPOS_IF_NON_SUMPLAYER)))
-		return FALSE;
+		return pduel->refusals.no(refusal::summoned_this_turn, nullptr);
 	if(announce_count > 0)
-		return FALSE;
+		return pduel->refusals.no(refusal::attacked, nullptr);
 	if(current.location != LOCATION_MZONE)
-		return FALSE;
+		return pduel->refusals.no(refusal::not_in_monster_zone, nullptr);
 	if(!(current.position & POS_FACEDOWN))
-		return FALSE;
+		return pduel->refusals.no(refusal::not_face_down, nullptr);
 	if(pduel->game_field->check_unique_onfield(this, playerid, LOCATION_MZONE))
-		return FALSE;
+		return pduel->refusals.no(refusal::unique_on_field, nullptr);
 	if(!pduel->game_field->is_player_can_flipsummon(playerid, this))
-		return FALSE;
+		return pduel->refusals.no(refusal::player_cannot_flip_summon, nullptr);
 	if(is_status(STATUS_FORBIDDEN))
-		return FALSE;
+		return pduel->refusals.no(refusal::forbidden, nullptr);
 	if(is_affected_by_effect(EFFECT_CANNOT_FLIP_SUMMON))
-		return FALSE;
+		return pduel->refusals.no(refusal::cannot_flip_summon, nullptr);
 	if(is_affected_by_effect(EFFECT_CANNOT_CHANGE_POSITION))
-		return FALSE;
+		return pduel->refusals.no(refusal::cannot_change_position, nullptr);
 	pduel->game_field->save_lp_cost();
 	if(!check_cost_condition(EFFECT_FLIPSUMMON_COST, playerid)) {
 		pduel->game_field->restore_lp_cost();
-		return FALSE;
+		return pduel->refusals.no(refusal::flip_summon_cost, nullptr);
 	}
 	pduel->game_field->restore_lp_cost();
 	return TRUE;
@@ -3318,46 +3318,46 @@ int32_t card::is_can_be_special_summoned(effect* reason_effect, uint32_t sumtype
 	if(reason_effect->get_handler() == this)
 		reason_effect->status |= EFFECT_STATUS_SUMMON_SELF;
 	if(current.location == LOCATION_MZONE)
-		return FALSE;
+		return pduel->refusals.no(refusal::on_field, nullptr);
 	if(!nolimit && is_affected_by_effect(EFFECT_REVIVE_LIMIT) && !is_status(STATUS_PROC_COMPLETE)) {
 		if((current.location & (LOCATION_GRAVE | LOCATION_REMOVED | LOCATION_SZONE))
 			|| (!nocheck && (current.location & (LOCATION_DECK | LOCATION_HAND))))
-			return FALSE;
+			return pduel->refusals.no(refusal::revive_limit, nullptr);
 		if((data.type & TYPE_PENDULUM) && current.location == LOCATION_EXTRA && (current.position & POS_FACEUP))
-			return FALSE;
+			return pduel->refusals.no(refusal::revive_limit, nullptr);
 		if(current.location == LOCATION_OVERLAY)
-			return FALSE;
+			return pduel->refusals.no(refusal::revive_limit, nullptr);
 	}
 	if((data.type & TYPE_PENDULUM) && current.location == LOCATION_EXTRA && (current.position & POS_FACEUP)
 		&& (sumtype == SUMMON_TYPE_FUSION || sumtype == SUMMON_TYPE_SYNCHRO || sumtype == SUMMON_TYPE_XYZ))
-		return FALSE;
+		return pduel->refusals.no(refusal::pendulum_face_up, nullptr);
 	if((sumpos & POS_FACEDOWN) && pduel->game_field->is_player_affected_by_effect(sumplayer, EFFECT_DEVINE_LIGHT))
 		sumpos = (sumpos & POS_FACEUP) | ((sumpos & POS_FACEDOWN) >> 1);
 	if((sumpos & POS_FACEUP) && pduel->game_field->check_unique_onfield(this, toplayer, LOCATION_MZONE)) {
 		if((sumpos &= ~POS_FACEUP) == 0)
-			return FALSE;
+			return pduel->refusals.no(refusal::unique_on_field, nullptr);
 	}
 	sumtype |= SUMMON_TYPE_SPECIAL;
 	if((sumplayer == 0 || sumplayer == 1) && !pduel->game_field->is_player_can_spsummon(reason_effect, sumtype, sumpos, sumplayer, toplayer, this))
-		return FALSE;
+		return pduel->refusals.no(refusal::player_cannot_special_summon, nullptr);
 	if(is_affected_by_effect(EFFECT_CANNOT_SPECIAL_SUMMON))
-		return FALSE;
+		return pduel->refusals.no(refusal::cannot_special_summon, nullptr);
 	if(is_status(STATUS_FORBIDDEN))
-		return FALSE;
+		return pduel->refusals.no(refusal::forbidden, nullptr);
 	if(zone != 0xff) {
 		if(pduel->game_field->get_useable_count(this, toplayer, LOCATION_MZONE, sumplayer, LOCATION_REASON::TOFIELD, zone, nullptr) <= 0)
-			return FALSE;
+			return pduel->refusals.no(refusal::no_monster_zone, nullptr);
 	}
 	pduel->game_field->save_lp_cost();
 	if(!check_cost_condition(EFFECT_SPSUMMON_COST, sumplayer, sumtype)) {
 		pduel->game_field->restore_lp_cost();
-		return FALSE;
+		return pduel->refusals.no(refusal::special_summon_cost, nullptr);
 	}
 	if(!nocheck) {
 		effect_set eset;
 		if(!(data.type & TYPE_MONSTER)) {
 			pduel->game_field->restore_lp_cost();
-			return FALSE;
+			return pduel->refusals.no(refusal::not_a_monster, nullptr);
 		}
 		filter_effect(EFFECT_SPSUMMON_CONDITION, &eset);
 		for(const auto& peffect : eset) {
@@ -3368,7 +3368,7 @@ int32_t card::is_can_be_special_summoned(effect* reason_effect, uint32_t sumtype
 			pduel->lua->add_param<LuaParam::INT>(toplayer);
 			if(!peffect->check_value_condition(5)) {
 				pduel->game_field->restore_lp_cost();
-				return FALSE;
+				return pduel->refusals.no(refusal::special_summon_condition, peffect);
 			}
 		}
 	}
@@ -3378,37 +3378,37 @@ int32_t card::is_can_be_special_summoned(effect* reason_effect, uint32_t sumtype
 // if this does not have a set set procedure, it will check ordinary set (see is_can_be_summoned())
 int32_t card::is_setable_mzone(uint8_t playerid, uint8_t ignore_count, effect* peffect, uint8_t min_tribute, uint32_t zone) {
 	if(!is_summonable_card())
-		return FALSE;
+		return pduel->refusals.no(refusal::not_summonable_card, nullptr);
 	{
 		auto reason_effect = pduel->game_field->core.reason_effect;
 		if(reason_effect && reason_effect->get_handler() == this)
 			reason_effect->status |= EFFECT_STATUS_SUMMON_SELF;
 	}
 	if(current.location == LOCATION_MZONE)
-		return FALSE;
+		return pduel->refusals.no(refusal::on_field, nullptr);
 	if(is_status(STATUS_FORBIDDEN))
-		return FALSE;
+		return pduel->refusals.no(refusal::forbidden, nullptr);
 	if(is_affected_by_effect(EFFECT_CANNOT_MSET))
-		return FALSE;
+		return pduel->refusals.no(refusal::cannot_set, nullptr);
 	if(!ignore_count && (pduel->game_field->core.extra_summon[playerid] || !is_affected_by_effect(EFFECT_EXTRA_SET_COUNT))
 					&& pduel->game_field->core.summon_count[playerid] >= pduel->game_field->get_summon_count_limit(playerid))
-		return FALSE;
+		return pduel->refusals.no(refusal::summon_count, nullptr);
 	pduel->game_field->save_lp_cost();
 	if(!check_cost_condition(EFFECT_MSET_COST, playerid)) {
 		pduel->game_field->restore_lp_cost();
-		return FALSE;
+		return pduel->refusals.no(refusal::set_cost, nullptr);
 	}
 	effect_set eset;
 	int32_t res = filter_set_procedure(playerid, &eset, ignore_count, min_tribute, zone);
 	if(peffect) {
 		if(res < 0 || !check_set_procedure(peffect, playerid, ignore_count, min_tribute, zone)) {
 			pduel->game_field->restore_lp_cost();
-			return FALSE;
+			return pduel->refusals.no(refusal::set_procedure, peffect);
 		}
 	} else {
 		if(!eset.size() && (!res || res == -2)) {
 			pduel->game_field->restore_lp_cost();
-			return FALSE;
+			return pduel->refusals.no(refusal::no_procedure, nullptr);
 		}
 	}
 	pduel->game_field->restore_lp_cost();
@@ -3416,19 +3416,19 @@ int32_t card::is_setable_mzone(uint8_t playerid, uint8_t ignore_count, effect* p
 }
 int32_t card::is_setable_szone(uint8_t playerid, uint8_t ignore_fd) {
 	if(!(data.type & TYPE_FIELD) && !ignore_fd && pduel->game_field->get_useable_count(this, playerid, LOCATION_SZONE, current.controler, LOCATION_REASON::TOFIELD) <= 0)
-		return FALSE;
+		return pduel->refusals.no(refusal::no_spell_zone, nullptr);
 	if(data.type & TYPE_MONSTER && !is_affected_by_effect(EFFECT_MONSTER_SSET))
-		return FALSE;
+		return pduel->refusals.no(refusal::monster_set, nullptr);
 	if(is_status(STATUS_FORBIDDEN))
-		return FALSE;
+		return pduel->refusals.no(refusal::forbidden, nullptr);
 	if(is_affected_by_effect(EFFECT_CANNOT_SSET))
-		return FALSE;
+		return pduel->refusals.no(refusal::cannot_set, nullptr);
 	if(!pduel->game_field->is_player_can_sset(playerid, this))
-		return FALSE;
+		return pduel->refusals.no(refusal::player_cannot_set, nullptr);
 	pduel->game_field->save_lp_cost();
 	if(!check_cost_condition(EFFECT_SSET_COST, playerid)) {
 		pduel->game_field->restore_lp_cost();
-		return FALSE;
+		return pduel->refusals.no(refusal::set_cost, nullptr);
 	}
 	pduel->game_field->restore_lp_cost();
 	return TRUE;
@@ -3755,33 +3755,33 @@ int32_t card::is_capable_attack() {
 }
 int32_t card::is_capable_attack_announce(uint8_t playerid) {
 	if(!is_capable_attack())
-		return FALSE;
+		return pduel->refusals.no(refusal::cannot_attack, nullptr);
 	if(is_affected_by_effect(EFFECT_CANNOT_ATTACK_ANNOUNCE) && !is_affected_by_effect(EFFECT_UNSTOPPABLE_ATTACK))
-		return FALSE;
+		return pduel->refusals.no(refusal::cannot_announce_attack, nullptr);
 	pduel->game_field->save_lp_cost();
 	if(!check_cost_condition(EFFECT_ATTACK_COST, playerid)) {
 		pduel->game_field->restore_lp_cost();
-		return FALSE;
+		return pduel->refusals.no(refusal::attack_cost, nullptr);
 	}
 	pduel->game_field->restore_lp_cost();
 	return TRUE;
 }
 int32_t card::is_capable_change_position(uint8_t playerid) {
 	if(is_status(STATUS_FORM_CHANGED))
-		return FALSE;
+		return pduel->refusals.no(refusal::form_changed, nullptr);
 	if((is_status(STATUS_SUMMON_TURN) || is_status(STATUS_FLIP_SUMMON_TURN) || is_status(STATUS_SPSUMMON_TURN)) &&
 		(summon.player == current.controler || !pduel->game_field->is_flag(DUEL_CAN_REPOS_IF_NON_SUMPLAYER)))
-		return FALSE;
+		return pduel->refusals.no(refusal::summoned_this_turn, nullptr);
 	if((data.type & TYPE_LINK) && (data.type & TYPE_MONSTER))
-		return FALSE;
+		return pduel->refusals.no(refusal::link_monster, nullptr);
 	if(announce_count > 0)
-		return FALSE;
+		return pduel->refusals.no(refusal::attacked, nullptr);
 	if(is_status(STATUS_FORBIDDEN))
-		return FALSE;
+		return pduel->refusals.no(refusal::forbidden, nullptr);
 	if(is_affected_by_effect(EFFECT_CANNOT_CHANGE_POSITION))
-		return FALSE;
+		return pduel->refusals.no(refusal::cannot_change_position, nullptr);
 	if(pduel->game_field->is_player_affected_by_effect(playerid, EFFECT_CANNOT_CHANGE_POSITION))
-		return FALSE;
+		return pduel->refusals.no(refusal::player_cannot_change_position, nullptr);
 	return TRUE;
 }
 int32_t card::is_capable_change_position_by_effect(uint8_t /*playerid*/) {
