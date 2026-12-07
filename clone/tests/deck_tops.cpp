@@ -37,17 +37,18 @@ std::vector<uint32_t> hand_codes(duel &d, uint8_t player) {
     return codes;
 }
 
-void force(duel &d, uint8_t player, const std::vector<uint32_t> &codes) {
-    require(OCG_DuelForceDeckTop(&d, player, codes.data(), static_cast<uint32_t>(codes.size())) == OCG_RANDOM_SUCCESS,
-            "force failed");
+// Names the cards the next reads of player's deck find, top first; 0 for a card the host does not know.
+void name(duel &d, uint8_t player, const std::vector<uint32_t> &codes) {
+    const std::vector<uint32_t> places(codes.size(), (static_cast<uint32_t>(player) << 16) | LOCATION_DECK);
+    require(OCG_DuelForceRandomCardsFrom(&d, codes.data(), places.data(), static_cast<uint32_t>(codes.size())) ==
+                OCG_RANDOM_SUCCESS,
+            "cards not named");
 }
 
-// Left codes of each player, then missing codes of each player.
-bool status(duel &d, std::array<uint32_t, 4> expected) {
-    uint32_t left[2] = {};
-    uint32_t missing[2] = {};
-    return OCG_DuelGetDeckTopStatus(&d, left, missing) == OCG_RANDOM_SUCCESS &&
-           std::array<uint32_t, 4>{left[0], left[1], missing[0], missing[1]} == expected;
+DuelPtr drawing(Host &host) {
+    auto source = setup(host, not_in_deck);
+    require(OCG_DuelDrawDeckTops(source.get(), 1) == OCG_RANDOM_SUCCESS, "drawing not set");
+    return source;
 }
 
 // Groups the top count cards of player's deck, as excavating cards do.
@@ -58,182 +59,125 @@ void read_top(duel &d, uint8_t player, int count) {
     d.last_status = OCG_DUEL_STATUS_AWAITING;
 }
 
-void statuses(Host &host) {
-    auto source = setup(host, not_in_deck);
-    const uint32_t code = 1;
-    uint32_t left[2] = {};
-    uint32_t missing[2] = {};
-    require(OCG_DuelForceDeckTop(nullptr, 0, &code, 1) == OCG_RANDOM_INVALID_ARGUMENT, "no duel accepted");
-    require(OCG_DuelForceDeckTop(source.get(), 2, &code, 1) == OCG_RANDOM_INVALID_ARGUMENT, "player 2 accepted");
-    require(OCG_DuelForceDeckTop(source.get(), 0, nullptr, 1) == OCG_RANDOM_INVALID_ARGUMENT, "no codes accepted");
-    require(OCG_DuelGetDeckTopStatus(nullptr, left, missing) == OCG_RANDOM_INVALID_ARGUMENT, "no duel counted");
-    require(OCG_DuelGetDeckTopStatus(source.get(), nullptr, missing) == OCG_RANDOM_INVALID_ARGUMENT, "no left output");
-    require(OCG_DuelGetDeckTopStatus(source.get(), left, nullptr) == OCG_RANDOM_INVALID_ARGUMENT, "no missing output");
-    require(status(*source, {0, 0, 0, 0}), "a duel starts with codes queued");
-}
-
-// The opening hands are drawn through the queue, which is set before the duel starts.
-void opening_hand(Host &host) {
-    std::vector<uint32_t> wanted;
-    auto source = setup(host, not_in_deck, 2, [&](duel &d) {
-        const auto deck = deck_codes(d, 0);
-        wanted = {deck[0], deck[2]};
-        force(d, 0, wanted);
-    });
-    std::sort(wanted.begin(), wanted.end());
-    auto hand = hand_codes(*source, 0);
-    hand.erase(std::remove(hand.begin(), hand.end(), not_in_deck), hand.end());
-    require(hand == wanted, "the opening hand is not the queued cards");
-    require(status(*source, {0, 0, 0, 0}), "codes left after the opening hand");
-}
-
 // Moves the top card of player's deck to the hand, as a draw does after its read.
 void take_top(duel &d, uint8_t player) {
     d.game_field->move_card(player, d.game_field->player[player].list_main.back(), LOCATION_HAND, 0);
 }
 
-// A look moves the queued cards on top, the first on top, but uses up no code: after a shuffle the next read finds
-// the same cards again.
+// The opening hands are drawn like any other read, so the cards named before the duel starts are the hand.
+void opening_hand(Host &host) {
+    std::vector<uint32_t> wanted;
+    auto source = setup(host, not_in_deck, 2, [&](duel &d) {
+        const auto deck = deck_codes(d, 0);
+        wanted = {deck[0], deck[2]};
+        OCG_DuelDrawDeckTops(&d, 1);
+        name(d, 0, wanted);
+    });
+    std::sort(wanted.begin(), wanted.end());
+    auto hand = hand_codes(*source, 0);
+    hand.erase(std::remove(hand.begin(), hand.end(), not_in_deck), hand.end());
+    require(hand == wanted, "the opening hand is not the named cards");
+}
+
+// The cards a duel drew from its decks because they were named, as OCG_DRAW_NAMED draws.
+std::size_t card_draws(duel &d) {
+    return static_cast<std::size_t>(std::count_if(d.random_results.recorded.begin(), d.random_results.recorded.end(),
+                                                  [](const OCG_RandomResult &draw) { return draw.kind == OCG_DRAW_NAMED; }));
+}
+
+// A read draws a card the host names from the deck as a recorded pick, and the card keeps its place: a second read of
+// it draws nothing, and a name left over waits for the next card read.
+void drawn(Host &host) {
+    auto source = drawing(host);
+    const auto deck = deck_codes(*source, 0);
+    require(OCG_DuelDrawDeckTops(nullptr, 1) == OCG_RANDOM_INVALID_ARGUMENT, "no duel accepted");
+    OCG_DuelRecordRandomResults(source.get());
+    name(*source, 0, {not_in_deck, deck[3], deck[0], deck[5]});
+    read_top(*source, 0, 2);
+    require(top(*source, 0) == deck[3] && top(*source, 0, 1) == deck[0], "the named cards not drawn in order");
+    require(card_draws(*source) == 2, "each draw not recorded as one pick");
+    read_top(*source, 0, 2);
+    require(top(*source, 0) == deck[3] && top(*source, 0, 1) == deck[0] && card_draws(*source) == 2,
+            "a drawn card drawn again");
+    read_top(*source, 0, 3);
+    require(top(*source, 0, 2) == deck[5] && card_draws(*source) == 3, "the name left over not given to the next card");
+}
+
+// The cards a look showed and a shuffle put back are forgotten: the next read finds the card the host names next, not
+// one of them, as after a card that shows the deck's top three, takes one and shuffles the others back.
 void looked_then_shuffled(Host &host) {
-    auto source = setup(host, not_in_deck);
+    auto source = drawing(host);
     const auto deck = deck_codes(*source, 0);
-    force(*source, 0, {deck[0], deck[2]});
-    read_top(*source, 0, 2);
-    require(top(*source, 0) == deck[0] && top(*source, 0, 1) == deck[2], "queued cards not on top");
-    require(status(*source, {2, 0, 0, 0}), "a look used up codes");
-    force(*source, 0, {deck[4]});
-    read_top(*source, 0, 2);
-    require(top(*source, 0) == deck[0] && top(*source, 0, 1) == deck[2], "placed cards moved");
-    source->game_field->shuffle(0, LOCATION_DECK);
-    read_top(*source, 0, 1);
-    require(top(*source, 0) == deck[0] && status(*source, {3, 0, 0, 0}), "a shuffle changed the queued order");
-}
-
-// The card a read takes uses up its code, and the next read finds the code after it.
-void taken(Host &host) {
-    auto source = setup(host, not_in_deck);
-    const auto deck = deck_codes(*source, 0);
-    force(*source, 0, {deck[0], deck[2]});
-    source->forced_deck_top.prepare(*source->game_field, 0, 1, true);
+    name(*source, 0, {deck[0], deck[2], deck[4], deck[6]});
+    read_top(*source, 0, 3);
+    require(top(*source, 0) == deck[0] && top(*source, 0, 1) == deck[2] && top(*source, 0, 2) == deck[4],
+            "the named cards not shown");
     take_top(*source, 0);
-    require(status(*source, {1, 0, 0, 0}), "the taken card's code not used up");
+    source->game_field->shuffle(0, LOCATION_DECK);
+    require(source->forced_deck_top.seen[0].empty(), "a shuffle kept the cards a look drew");
     read_top(*source, 0, 1);
-    require(top(*source, 0) == deck[2], "the next code not placed");
+    require(top(*source, 0) == deck[6], "the read after the shuffle found a card the look showed");
 }
 
-// A card moved to the bottom frees its code, which the next read places again in its place in the queue: the queue's
-// order is the order the deck gives, so the card comes back on top.
-void moved_to_bottom(Host &host) {
-    auto source = setup(host, not_in_deck);
+// The card a read takes is forgotten with it, and the next read draws the next card named.
+void taken(Host &host) {
+    auto source = drawing(host);
     const auto deck = deck_codes(*source, 0);
-    force(*source, 0, {deck[0], deck[2]});
+    name(*source, 0, {deck[0], deck[2]});
+    source->forced_deck_top.prepare(*source->game_field, 0, 1);
+    take_top(*source, 0);
+    require(source->forced_deck_top.seen[0].empty(), "the taken card not forgotten");
+    read_top(*source, 0, 1);
+    require(top(*source, 0) == deck[2], "the next named card not drawn");
+}
+
+// A card moved to the bottom is forgotten, and the card under it is the new top: a read draws that one.
+void moved_to_bottom(Host &host) {
+    auto source = drawing(host);
+    const auto deck = deck_codes(*source, 0);
+    name(*source, 0, {deck[0], deck[2]});
     read_top(*source, 0, 2);
     auto *first = source->game_field->player[0].list_main.back();
     source->game_field->move_card(0, first, LOCATION_DECK, 1);
     require(source->game_field->player[0].list_main.front() == first, "card not moved to the bottom");
-    read_top(*source, 0, 2);
-    require(top(*source, 0) == deck[0] && top(*source, 0, 1) == deck[2], "the freed code not placed again");
-    require(status(*source, {2, 0, 0, 0}), "a moved card used up its code");
+    require(source->forced_deck_top.seen[0].size() == 1, "the moved card not forgotten");
+    read_top(*source, 0, 1);
+    require(top(*source, 0) == deck[2], "the card under the moved one is not the top");
 }
 
-// A look stops at a code the deck does not hold and keeps it; a read that takes counts it as missing, drops it and
-// reads the card there; 0 takes the card there; the codes after them are still placed.
-void missing_and_any(Host &host) {
-    auto source = setup(host, not_in_deck);
-    const auto deck = deck_codes(*source, 0);
-    const auto first = top(*source, 0);
-    const auto second = top(*source, 0, 1);
-    force(*source, 0, {not_in_deck, 0, deck[1]});
-    read_top(*source, 0, 3);
-    require(top(*source, 0) == first && status(*source, {3, 0, 0, 0}), "a look placed or dropped a missing code");
-    source->forced_deck_top.prepare(*source->game_field, 0, 3, true);
-    require(top(*source, 0) == first && top(*source, 0, 1) == second, "a missing or any code moved a card");
-    require(top(*source, 0, 2) == deck[1], "the code after them not placed");
-    require(status(*source, {2, 0, 1, 0}), "missing code not counted and dropped");
-}
-
-// A card is found by its alias, as an alternate artwork stands for the card it shows.
+// A card found by its alias, as an alternate artwork stands for the card it shows.
 void alias(Host &host) {
     auto aliased = host;
     const auto deck = deck_codes(*setup(host, not_in_deck), 0);
     const uint32_t original = 999999999;
     aliased.definitions[deck[3]].alias = original;
-    auto source = setup(aliased, not_in_deck);
-    force(*source, 0, {original});
+    auto source = drawing(aliased);
+    name(*source, 0, {original});
     read_top(*source, 0, 1);
-    require(top(*source, 0) == deck[3], "the card with the alias not placed");
+    require(top(*source, 0) == deck[3], "the card with the alias not drawn");
 }
 
-// Each player's reads take that player's codes only.
-void per_player(Host &host) {
-    auto source = setup(host, not_in_deck);
-    const auto wanted = deck_codes(*source, 1)[0];
-    force(*source, 1, {wanted});
-    read_top(*source, 0, 2);
-    require(status(*source, {0, 1, 0, 0}) && top(*source, 1) != wanted, "the other player's read placed a code");
-    read_top(*source, 1, 1);
-    require(top(*source, 1) == wanted && status(*source, {0, 1, 0, 0}), "code not placed");
-}
-
-// Settling places every queued code the deck holds before any read, and a shuffle settles the deck again at once, so a
-// script that finds a card by its place in the deck sees the order the reads will give.
-void settled(Host &host) {
-    auto source = setup(host, not_in_deck);
-    const auto deck = deck_codes(*source, 0);
-    force(*source, 0, {deck[0], deck[2], deck[4]});
-    source->forced_deck_top.settle(*source->game_field);
-    require(top(*source, 0) == deck[0] && top(*source, 0, 1) == deck[2] && top(*source, 0, 2) == deck[4],
-            "settling did not place the queued cards");
-    require(status(*source, {3, 0, 0, 0}), "settling used up codes");
-    source->game_field->shuffle(0, LOCATION_DECK);
-    require(top(*source, 0) == deck[0] && top(*source, 0, 1) == deck[2] && top(*source, 0, 2) == deck[4],
-            "a shuffle left the queued cards off the top");
-}
-
-// A card taken from below the top, as a search takes one, does not use up its code: the code is freed for another
-// copy, and a read that takes the top with no copy left counts it missing. A read's own card still uses its code up.
-void searched(Host &host) {
-    auto source = setup(host, not_in_deck);
-    const auto deck = deck_codes(*source, 0);
-    force(*source, 0, {deck[2], deck[0]});
-    source->forced_deck_top.settle(*source->game_field);
-    auto &main = source->game_field->player[0].list_main;
-    auto *placed = main[main.size() - 2];
-    require(placed->data.code == deck[0], "settling did not place the second code");
-    source->game_field->move_card(0, placed, LOCATION_HAND, 0);
-    require(status(*source, {2, 0, 0, 0}), "a search used up a code no read reached");
-    source->forced_deck_top.prepare(*source->game_field, 0, 1, true);
-    take_top(*source, 0);
-    require(status(*source, {1, 0, 0, 0}), "a read's card did not use up its code");
-    source->forced_deck_top.prepare(*source->game_field, 0, 1, true);
-    require(status(*source, {0, 0, 1, 0}), "the searched code, with no copy left, not counted missing");
-}
-
-// A card put on top after the deck settled takes the next code when it has it, so the deck gives it first and the
-// code meant for it is not left on a copy further down.
+// A card the game puts on top of a deck is read before the cards an earlier look drew, which stay under it.
 void put_on_top(Host &host) {
-    auto source = setup(host, not_in_deck);
+    auto source = drawing(host);
     const auto deck = deck_codes(*source, 0);
-    force(*source, 0, {deck[2], deck[4]});
-    source->forced_deck_top.settle(*source->game_field);
-    auto &main = source->game_field->player[0].list_main;
-    auto *placed = main.back();
-    require(placed->data.code == deck[2], "settling did not place the first code");
-    source->game_field->move_card(0, placed, LOCATION_HAND, 0);
-    source->game_field->move_card(0, placed, LOCATION_DECK, 0);
-    require(main.back() == placed, "card not put back on top");
-    source->forced_deck_top.prepare(*source->game_field, 0, 1, true);
-    take_top(*source, 0);
-    require(status(*source, {1, 0, 0, 0}), "the card put back on top did not use up its code");
+    name(*source, 0, {deck[2]});
     read_top(*source, 0, 1);
-    require(top(*source, 0) == deck[4], "the next code not placed after it");
+    auto &main = source->game_field->player[0].list_main;
+    auto *looked = main.back();
+    auto *returned = main[0];
+    source->game_field->move_card(0, returned, LOCATION_HAND, 0);
+    source->game_field->move_card(0, returned, LOCATION_DECK, 0);
+    require(main.back() == returned, "card not put on top");
+    read_top(*source, 0, 2);
+    require(main.back() == returned && main[main.size() - 2] == looked, "a read moved the card put on top");
 }
 
-// Clones, snapshots and checkpoints carry the codes left and the cards placed.
+// Clones, snapshots and checkpoints carry the cards a read drew.
 void carried(Host &host) {
-    auto source = setup(host, not_in_deck);
+    auto source = drawing(host);
     const auto deck = deck_codes(*source, 0);
-    force(*source, 0, {deck[0], deck[1]});
+    name(*source, 0, {deck[0], deck[1]});
     read_top(*source, 0, 1);
     auto copy = clone(*source, host);
     auto loaded = ocg::persistence::load(ocg::persistence::save(*source), callbacks(host));
@@ -243,38 +187,10 @@ void carried(Host &host) {
     require(OCG_RestoreCheckpoint(source.get(), checkpoint) == OCG_CHECKPOINT_SUCCESS, "restore failed");
     OCG_DestroyCheckpoint(checkpoint);
     for (auto *d : {source.get(), copy.get(), loaded.get()}) {
-        require(status(*d, {2, 0, 0, 0}), "codes left not carried");
+        require(d->forced_deck_top.seen[0].size() == 1, "the card drawn not carried");
         read_top(*d, 0, 2);
-        require(top(*d, 0) == deck[0] && top(*d, 0, 1) == deck[1], "placed card or code left not carried");
+        require(top(*d, 0) == deck[0] && top(*d, 0, 1) == deck[1], "the drawn card or the name left not carried");
     }
-}
-
-// The cards a duel drew from its decks because they were named, as OCG_DRAW_NAMED draws.
-std::size_t card_draws(duel &d) {
-    return static_cast<std::size_t>(std::count_if(d.random_results.recorded.begin(), d.random_results.recorded.end(),
-                                                  [](const OCG_RandomResult &draw) { return draw.kind == OCG_DRAW_NAMED; }));
-}
-
-// With drawing set, a read past the queued codes draws each further card: a card a host names from the deck comes up as
-// a recorded pick, and the card keeps its place until a shuffle forgets it.
-void drawn(Host &host) {
-    auto source = setup(host, not_in_deck);
-    const auto deck = deck_codes(*source, 0);
-    require(OCG_DuelDrawDeckTops(nullptr, 1) == OCG_RANDOM_INVALID_ARGUMENT, "no duel accepted");
-    require(OCG_DuelDrawDeckTops(source.get(), 1) == OCG_RANDOM_SUCCESS, "drawing not set");
-    OCG_DuelRecordRandomResults(source.get());
-    force(*source, 0, {deck[3]});
-    const std::array<uint32_t, 2> named{not_in_deck, deck[0]};
-    const std::array<uint32_t, 2> places{LOCATION_DECK, LOCATION_DECK};
-    require(OCG_DuelForceRandomCardsFrom(source.get(), named.data(), places.data(), 2) == OCG_RANDOM_SUCCESS,
-            "cards not forced");
-    read_top(*source, 0, 2);
-    require(top(*source, 0) == deck[3] && top(*source, 0, 1) == deck[0], "the named card not drawn below the queued");
-    require(card_draws(*source) == 1 && status(*source, {2, 0, 0, 0}), "the draw not recorded as one pick");
-    read_top(*source, 0, 2);
-    require(top(*source, 0, 1) == deck[0] && card_draws(*source) == 1, "a drawn card drawn again");
-    source->game_field->shuffle(0, LOCATION_DECK);
-    require(status(*source, {1, 0, 0, 0}), "a shuffle kept the drawn card");
 }
 
 // A card forced with where it is to be taken from is drawn only from there: one named from the other player's deck is
@@ -331,7 +247,7 @@ void checked(Host &host) {
     const auto check = luaL_ref(state, LUA_REGISTRYINDEX);
     require(source->lua->check_condition(check, 0), "the check failed");
     luaL_unref(state, LUA_REGISTRYINDEX, check);
-    require(top(*source, 0) == there && source->random_results.recorded.empty() && status(*source, {0, 0, 0, 0}),
+    require(top(*source, 0) == there && source->random_results.recorded.empty(),
             "a check drew a card");
     read_top(*source, 0, 1);
     require(top(*source, 0) == named, "the read after a check did not take the named card");
@@ -372,7 +288,7 @@ void replayed(Host &host) {
     std::vector<int32_t> results;
     for (const auto &draw : source->random_results.recorded)
         results.push_back(draw.result);
-    require(results.size() == 3, "each card past the queue not drawn");
+    require(results.size() == 3, "each card read not drawn");
     require(OCG_DuelForceChanceResults(copy.get(), results.data(), 3) == OCG_RANDOM_SUCCESS, "results not forced");
     read_top(*copy, 0, 3);
     for (std::size_t depth = 0; depth < 3; ++depth)
@@ -446,19 +362,14 @@ int main(int argc, char **argv) {
         host.scripts = argv[1];
         host.fixtures = argv[2];
         host.load_cards();
-        statuses(host);
         opening_hand(host);
+        drawn(host);
         looked_then_shuffled(host);
         taken(host);
         moved_to_bottom(host);
-        missing_and_any(host);
         alias(host);
-        per_player(host);
-        settled(host);
-        searched(host);
         put_on_top(host);
         carried(host);
-        drawn(host);
         drawn_from(host);
         kept(host);
         kept_by_position(host);

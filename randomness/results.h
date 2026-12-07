@@ -71,9 +71,9 @@ class duel_random_results {
         card of its code there. */
     bool named(const card_set &from, uint32_t place) const;
     /** Whether a read of a deck's top at place keeps the card already there because the host queued code 0 for it.
-        Only when some card queued for place is 0 are the cards queued for it read in order, as each position of the
-        deck from its top: the first one still held by from is the read's, a code from no longer holds is dropped, and
-        a 0 is taken up and keeps the card. Without a 0 nothing changes. */
+        Only when some card queued for place is 0 are the cards queued for it read in order, as each position the reads
+        of the deck's top reach: the first one still held by from is the read's, a code from no longer holds is dropped,
+        and a 0 is taken up and keeps the card. Without a 0 nothing changes. */
     bool keeps(const card_set &from, uint32_t place);
 
     /** The results the next draws take, first to last. */
@@ -95,7 +95,7 @@ class duel_random_results {
     bool recording = false;
     /** Whether a shuffle draws nothing: each of its draws takes its lowest result, so the shuffle moves no card,
         records no draw and leaves the duel's random state as it was. A host that rebuilds a logged duel sets it with
-        the deck tops it forces (OCG_DuelDrawDeckTops), and a shuffled deck then takes the one order its forced top gives
+        the deck tops it draws (OCG_DuelDrawDeckTops), and a shuffled deck then takes the one fixed order its cards give
         it, so no run's shuffles decide what it holds where. */
     bool fixed_shuffles = false;
     /** Whether a forced result fell outside its draw's range. */

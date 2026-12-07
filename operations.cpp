@@ -429,7 +429,7 @@ bool field::process(Processors::Draw& arg) {
 			return TRUE;
 		}
 		core.overdraw[playerid] = false;
-		pduel->forced_deck_top.prepare(*this, playerid, count, true);
+		pduel->forced_deck_top.prepare(*this, playerid, count);
 		for(uint32_t i = 0; i < count; ++i) {
 			if(player[playerid].list_main.size() == 0) {
 				core.overdraw[playerid] = true;
@@ -4761,7 +4761,7 @@ bool field::process(Processors::DiscardDeck& arg) {
 			returns.set<int32_t>(0, 0);
 			return TRUE;
 		}
-		pduel->forced_deck_top.prepare(*this, playerid, count, true);
+		pduel->forced_deck_top.prepare(*this, playerid, count);
 		int32_t i = 0;
 		for(auto cit = player[playerid].list_main.rbegin(); i < count && cit != player[playerid].list_main.rend(); ++cit, ++i) {
 			uint32_t dest = LOCATION_GRAVE;

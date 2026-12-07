@@ -76,30 +76,26 @@ OCGAPI int OCG_DuelForceDieResults(OCG_Duel duel, const int32_t* results, uint32
    OCG_StartDuel. */
 OCGAPI int OCG_DuelForceRandomCards(OCG_Duel duel, const uint32_t* codes, uint32_t count);
 /* As OCG_DuelForceRandomCards, with where each card is to be taken from: its controller times 0x10000 plus its
-   location, or 0 for anywhere, so a card a host's log shows leaving a deck is taken only from that deck. Code 0 with a
-   deck's place stands for a read of that deck's top past its queued codes that keeps the card already there; once
-   one does, the cards queued for that deck are read in order, one per position from the top, and a code the deck no
-   longer holds is dropped. */
+   location, or 0 for anywhere, so a card a host's log shows leaving a deck is taken only from that deck. With
+   OCG_DuelDrawDeckTops, the cards queued from a deck are the cards the next reads of its top find, first to last.
+   Code 0 with a deck's place stands for a position whose card the host does not know, and keeps the card already
+   there; once one is queued, the cards queued for that deck are read in order, one per position, and a code the deck
+   no longer holds is dropped. */
 OCGAPI int OCG_DuelForceRandomCardsFrom(OCG_Duel duel, const uint32_t* codes, const uint32_t* places, uint32_t count);
 /* Record every draw from now on, forced or not: its range, its result, whether it was a chance draw and what it was
    for. Allowed before OCG_StartDuel. */
 OCGAPI int OCG_DuelRecordRandomResults(OCG_Duel duel);
 /* Copy the first draws recorded, up to capacity, into output, oldest first, and set count to how many there are. */
 OCGAPI int OCG_DuelGetRandomResults(OCG_Duel duel, OCG_RandomResult* output, uint32_t capacity, uint32_t* count);
-/* Queue the codes of the cards player's deck gives from its top, after those already queued; 0 stands for any card.
-   Before each read of a deck's top (a draw, a mill, a look at its top cards, a group of them or their sorting), every
-   position read that holds no placed card takes the next code not placed yet: the card nearest the top that has that
-   code, or that code as its alias, and holds no code moves there. A code is used up only when its card leaves the
-   deck; when the deck is shuffled, or the card is moved away from the top inside the deck, the code is free again for
-   the next read. A code the deck does not hold stops a look and stays queued; a draw or a mill counts it as missing,
-   drops it and takes the card already there. Allowed before OCG_StartDuel, so the opening hands are drawn this way. */
-OCGAPI int OCG_DuelForceDeckTop(OCG_Duel duel, uint8_t player, const uint32_t* codes, uint32_t count);
-/* With enabled nonzero, make each read of a deck's top that reaches past the queued codes draw each further card as a
-   random pick from the cards at and below its place, recorded and forced like any other random pick (an OCG_DRAW_NAMED
-   draw for a card the host names, an OCG_DRAW_KEPT one for any other): a host that rebuilds a logged duel forces the cards the log shows, or the results a run drew. A drawn card
-   keeps its place until it leaves, the deck is shuffled, or it moves away from the top. A shuffle then draws nothing
-   and a shuffled deck settles in one fixed order of its cards, so no run's shuffles decide which card a read the host
-   names nothing for finds. Off by default, so a duel's draws are its shuffles' alone. */
+/* With enabled nonzero, make each read of a deck's top (a draw, a mill, a look at its top cards, a group of them or
+   their sorting) draw the card of every position it reaches that no earlier read drew, from the unread cards at and
+   below it, recorded and forced like any other random pick: an OCG_DRAW_NAMED draw for a card the host names from that
+   deck with OCG_DuelForceRandomCardsFrom, an OCG_DRAW_KEPT one for the card already there when the host names none. A
+   host that rebuilds a logged duel names the cards the log shows, or forces the results a run drew. A drawn card keeps
+   its place until it leaves, the deck is shuffled, or it moves away from the top. A shuffle then draws nothing and a
+   shuffled deck settles in one fixed order of its cards, so no run's shuffles decide which card a read the host names
+   nothing for finds. Off by default, so a duel's draws are its shuffles' alone. Allowed before OCG_StartDuel, so the
+   opening hands are drawn this way. */
 OCGAPI int OCG_DuelDrawDeckTops(OCG_Duel duel, int enabled);
 /* From now on, note each call by which a script is handed a field id (Card.GetFieldID, Card.GetRealFieldID,
    Effect.GetFieldID) or learns the order of a hand, Graveyard, banished pile or Extra Deck (Card.GetSequence or
@@ -107,9 +103,6 @@ OCGAPI int OCG_DuelDrawDeckTops(OCG_Duel duel, int enabled);
    notes so far are dropped, and the count of field ids handed out is kept. A host that keys states by the order of
    their field ids, or by the cards a pile holds, tells by them which states a script may have told apart. */
 OCGAPI int OCG_DuelWatchReads(OCG_Duel duel);
-/* Write how many queued codes each player's deck has still to give to left[0] and left[1], and how many it did not
-   hold when a draw or a mill took its top to missing[0] and missing[1]. */
-OCGAPI int OCG_DuelGetDeckTopStatus(OCG_Duel duel, uint32_t* left, uint32_t* missing);
 /* Timers and counters of the cloning phases, compiled in with OCG_CLONE_PROFILING; Enabled is 0 without. */
 OCGAPI int OCG_CloneProfileEnabled(void);
 OCGAPI int OCG_CloneProfileBegin(void);
