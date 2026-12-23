@@ -1432,14 +1432,16 @@ void field::release_oath_relation(effect* reason_effect) {
 			oeit.second = nullptr;
 }
 void field::reset_phase(uint32_t phase) {
-	for(auto eit = effects.pheff.begin(); eit != effects.pheff.end();) {
-		auto rm = eit++;
-		if((*rm)->reset(phase, RESET_PHASE)) {
-			if((*rm)->is_flag(EFFECT_FLAG_FIELD_ONLY))
-				remove_effect((*rm));
-			else
-				(*rm)->handler->remove_effect((*rm));
-		}
+	// Removing an effect that grants others removes those too, so walk a copy, in stable creation order.
+	std::vector<effect*> reset_effects(effects.pheff.begin(), effects.pheff.end());
+	std::sort(reset_effects.begin(), reset_effects.end(), effect_sort_by_initial_id{});
+	for(auto* peffect : reset_effects) {
+		if(effects.pheff.find(peffect) == effects.pheff.end() || !peffect->reset(phase, RESET_PHASE))
+			continue;
+		if(peffect->is_flag(EFFECT_FLAG_FIELD_ONLY))
+			remove_effect(peffect);
+		else
+			peffect->handler->remove_effect(peffect);
 	}
 }
 void field::reset_chain() {
