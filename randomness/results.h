@@ -61,10 +61,11 @@ class duel_random_results {
     /** The result of a draw in [low, high] that, unless a result is forced, takes otherwise rather than the duel's
         random state. */
     int32_t next_or(duel &owner, int32_t low, int32_t high, int32_t otherwise);
-    /** The place among from of the card a random pick takes, the cards in taken excepted: the first queued card from
-        holds where its place says, recorded as a forced draw, or else a draw like any other. A chance result forced
-        ahead goes first. With placed set, a queued card whose place says anywhere is passed over. A queued card taken
-        is recorded as a draw of kind. */
+    /** The place among from of the card a random pick takes, the cards in taken excepted: the first card queued by its
+        id that from holds, or the first queued by its code that from holds where its place says, recorded as a forced
+        draw, or else a draw like any other. A chance result forced ahead goes first. With placed set, the cards queued
+        by id and a queued card whose place says anywhere are passed over. A queued card taken is recorded as a draw of
+        kind. */
     int32_t pick(duel &owner, const card_set &from, const card_set &taken, bool placed = false,
                  uint32_t kind = OCG_DRAW_CARD);
     /** Whether a queued card has exactly this place, its controller times 0x10000 plus its location, and from holds a
@@ -75,6 +76,10 @@ class duel_random_results {
         of the deck's top reach: the first one still held by from is the read's, a code from no longer holds is dropped,
         and a 0 is taken up and keeps the card. Without a 0 nothing changes. */
     bool keeps(const card_set &from, uint32_t place);
+    /** Force the results that leave the count cards a shuffle is about to move in the order the host gave for them, if
+        any. field::shuffle draws the card of each place from the first place on; Duel.ShuffleSetCard, which gives the
+        zone of each place, from the last place back. */
+    void arrange(card *const *moved, int32_t count, const uint8_t *zones = nullptr);
 
     /** The results the next draws take, first to last. */
     std::deque<int32_t> forced;
@@ -90,6 +95,17 @@ class duel_random_results {
     /** Where each of those cards is to be taken from, as a card's controller times 0x10000 plus its location; none, or
         0, for anywhere. */
     std::deque<uint32_t> places;
+    /** The ids (card::cardid) of the cards the next random picks take, behind any chance result and ahead of cards. */
+    std::deque<uint32_t> card_ids;
+    /** The orders the next shuffles leave their cards in, each the ids of all the cards one shuffle moves: a pile's
+        first to last, set cards' by ascending zone. A shuffle takes the first that holds exactly its cards, or else
+        the first that does with copies in the place of cards the shuffle does not move, and drops those before it that
+        share a card with it, as their shuffle will not come any more. While results are forced or shuffles are fixed,
+        none is taken. */
+    std::deque<std::vector<uint32_t>> orders;
+    /** The orders taken last, no two of which share a card. A shuffle of exactly the cards of one takes it again when
+        none left fits. */
+    std::vector<std::vector<uint32_t>> last_orders;
     /** Every draw since recording started. */
     std::vector<OCG_RandomResult> recorded;
     bool recording = false;
@@ -102,6 +118,9 @@ class duel_random_results {
     bool refused = false;
 
   private:
+    /** The order a shuffle of these cards takes, now one of last_orders; null when there is none. */
+    const std::vector<uint32_t> *take_order(const std::vector<const card *> &moved, const std::vector<uint32_t> &ids);
+
     bool drawing_ = false;
     int shuffles_ = 0;
     uint32_t kind_ = OCG_DRAW_OTHER;

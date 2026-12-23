@@ -958,6 +958,7 @@ void field::shuffle(uint8_t playerid, uint8_t location) {
 		int32_t upper_bound = static_cast<int32_t>(to_shuffle.size());
 		if(location == LOCATION_EXTRA)
 			upper_bound -= player[playerid].extra_p_count;
+		pduel->random_results.arrange(to_shuffle.data(), upper_bound);
 		if(upper_bound > 1) {
 			if(location == LOCATION_DECK) pduel->forced_deck_top.release(playerid);
 			const duel_random_results::shuffling scope(pduel->random_results);

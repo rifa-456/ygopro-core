@@ -121,6 +121,9 @@ void duel_archive::metadata() {
     io(d.random_results.dice);
     io(d.random_results.cards);
     io(d.random_results.places);
+    io(d.random_results.card_ids);
+    io(d.random_results.orders);
+    io(d.random_results.last_orders);
     auto recorded = stream_.count(d.random_results.recorded.size());
     if (stream_.reading)
         d.random_results.recorded.resize(recorded);

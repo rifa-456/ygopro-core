@@ -43,7 +43,7 @@ void forced(Host &host) {
     require(taken[0].low == 0 && taken[0].high == 5 && taken[0].result == 3, "draw recorded wrong");
 }
 // A result outside its draw's range is refused, and so are the results after it.
-void refused(Host &host) {
+void out_of_range(Host &host) {
     auto source = setup(host, 100000001);
     auto unforced = clone(*source, host);
     const int32_t results[] = {7, 1};
@@ -58,6 +58,8 @@ void carried(Host &host) {
     const int32_t results[] = {2, 4};
     OCG_DuelRecordRandomResults(source.get());
     OCG_DuelForceRandomResults(source.get(), results, 2);
+    const uint32_t id = 7;
+    OCG_DuelForceRandomCardIds(source.get(), &id, 1);
     require(source->get_next_integer(0, 9) == 2, "first result not taken");
     auto copy = clone(*source, host);
     auto loaded = ocg::persistence::load(ocg::persistence::save(*source), callbacks(host));
@@ -69,6 +71,7 @@ void carried(Host &host) {
     for (auto *d : {source.get(), copy.get(), loaded.get()}) {
         require(d->get_next_integer(0, 9) == 4, "result left not carried");
         require(recorded(*d).size() == 2, "recorded results not carried");
+        require(d->random_results.card_ids == std::deque<uint32_t>{id}, "id left to pick not carried");
     }
 }
 // Coin tosses and die rolls take the results forced for their kind, behind any chance result, and say what they
@@ -135,6 +138,48 @@ void picked(Host &host) {
         require(draw.kind == OCG_DRAW_CARD && draw.forced && draw.low == 0 && draw.high == 3, "pick recorded wrong");
     require(taken[0].result == 2 && taken[1].result == 0 && taken[2].result == 3, "picked places recorded wrong");
 }
+// A random pick by id takes that copy of a card, and passes over the ids of cards it does not find or has picked
+// already, which stay queued.
+void picked_by_id(Host &host) {
+    auto source = setup(host, 100000001);
+    const auto &side = source->game_field->player[0];
+    auto *first = side.list_main.front(), *other = side.list_main.back(), *copy = side.list_grave.front();
+    require(first->data.code == copy->data.code, "the fixture has no two copies of a card");
+    const card_set from{first, other, copy};
+    const uint32_t ids[] = {12345678, copy->cardid, copy->cardid, first->cardid};
+    require(OCG_DuelForceRandomCardIds(nullptr, ids, 4) == OCG_RANDOM_INVALID_ARGUMENT, "no duel accepted");
+    require(OCG_DuelForceRandomCardIds(source.get(), nullptr, 4) == OCG_RANDOM_INVALID_ARGUMENT, "no ids accepted");
+    OCG_DuelRecordRandomResults(source.get());
+    require(OCG_DuelForceRandomCardIds(source.get(), ids, 4) == OCG_RANDOM_SUCCESS, "ids refused");
+    auto &results = source->random_results;
+    require(results.pick(*source, from, {}) == 2, "first held id not picked");
+    require(results.pick(*source, from, {copy}) == 0, "next held id not picked");
+    require(results.card_ids == std::deque<uint32_t>{12345678, copy->cardid}, "ids passed over not left queued");
+    const auto taken = recorded(*source);
+    require(taken.size() == 2 && taken[0].result == 2 && taken[1].result == 0, "picked places recorded wrong");
+    for (const auto &draw : taken)
+        require(draw.kind == OCG_DRAW_CARD && draw.forced && draw.chance && draw.low == 0 && draw.high == 2,
+                "pick recorded wrong");
+}
+// A random pick takes a chance result first, then a card queued by its id, then one queued by its code. A read of a
+// deck's top takes none by its id, and new ids replace those left and leave the code.
+void picked_in_turn(Host &host) {
+    auto source = setup(host, 100000001);
+    const auto &deck = source->game_field->player[0].list_main;
+    const card_set from(deck.begin(), deck.begin() + 3);
+    const std::vector<card *> order(from.begin(), from.end());
+    const int32_t chance = 0;
+    OCG_DuelForceRandomCards(source.get(), &order[1]->data.code, 1);
+    OCG_DuelForceRandomCardIds(source.get(), &order[0]->cardid, 1);
+    OCG_DuelForceRandomCardIds(source.get(), &order[2]->cardid, 1);
+    auto &results = source->random_results;
+    results.pick(*source, from, {}, true);
+    require(results.card_ids.size() == 1, "id taken by a read of a deck's top");
+    OCG_DuelForceChanceResults(source.get(), &chance, 1);
+    require(results.pick(*source, from, {}) == 0, "chance result not first");
+    require(results.pick(*source, from, {}) == 2, "id not ahead of the code");
+    require(results.pick(*source, from, {}) == 1, "code not left");
+}
 // A duel given every result another duel drew plays the same game, whatever its own random state. Only the
 // engine's random state is reseeded: the fixture card also rolls Lua's math.random, which no card script uses.
 void reproduced(Host &host) {
@@ -175,10 +220,12 @@ int main(int argc, char **argv) {
         host.load_cards();
         statuses(host);
         forced(host);
-        refused(host);
+        out_of_range(host);
         carried(host);
         kinds(host);
         picked(host);
+        picked_by_id(host);
+        picked_in_turn(host);
         reproduced(host);
         require(host.errors.empty(), "script errors");
     } catch (const std::exception &error) {

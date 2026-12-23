@@ -82,6 +82,24 @@ OCGAPI int OCG_DuelForceRandomCards(OCG_Duel duel, const uint32_t* codes, uint32
    there; once one is queued, the cards queued for that deck are read in order, one per position, and a code the deck
    no longer holds is dropped. */
 OCGAPI int OCG_DuelForceRandomCardsFrom(OCG_Duel duel, const uint32_t* codes, const uint32_t* places, uint32_t count);
+/* As OCG_DuelForceRandomCards, by the cards' ids, which tell two copies of a card apart, instead of their codes. A
+   card's id is the number it was created with (card::cardid, Card.GetCardID in a script). It replaces any ids left
+   and leaves the cards queued by code, which go behind the ids. Allowed before OCG_StartDuel. */
+OCGAPI int OCG_DuelForceRandomCardIds(OCG_Duel duel, const uint32_t* ids, uint32_t count);
+/* Give the duel's next shuffles the orders they leave their cards in, replacing any left. cards holds the orders one
+   after another, sizes the length of each. An order lists the ids of all the cards one shuffle moves: a pile's first
+   to last, so a deck's top card comes last, and without the face-up cards of an Extra Deck, which are not shuffled;
+   the face-down cards a script shuffles on the field (Duel.ShuffleSetCard) by ascending zone. A shuffle takes the
+   first order left that holds exactly the cards it moves. Orders before it that share a card with it are dropped,
+   since their shuffle will not come any more; others stay. When none left fits, the shuffle takes the order taken last
+   for exactly its cards again, even one an earlier call gave, unless one that shares a card with it was taken since.
+   Failing that, it takes the first order left that names copies of its cards, by code, where it does not name the
+   cards themselves: a script may have taken another copy of a card out of the pile than the one the host knows of.
+   Otherwise it draws as any shuffle does. A count of 0 also forgets the orders taken, which leaves every shuffle to
+   chance again. The draws that lead to an order are recorded as forced, so OCG_DuelForceRandomResults alone replays
+   them. While results are forced there, or with OCG_DuelDrawDeckTops, no order is taken. Allowed before
+   OCG_StartDuel. */
+OCGAPI int OCG_DuelForceShuffles(OCG_Duel duel, const uint32_t* cards, const uint32_t* sizes, uint32_t count);
 /* Record every draw from now on, forced or not: its range, its result, whether it was a chance draw and what it was
    for. Allowed before OCG_StartDuel. */
 OCGAPI int OCG_DuelRecordRandomResults(OCG_Duel duel);
