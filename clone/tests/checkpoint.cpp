@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "clone/lua/heap.h"
+#include "effect.h"
 #include "support/duel_fixture.h"
 using namespace ocg::test;
 namespace {
@@ -101,6 +102,17 @@ void check(Host &host, uint32_t spell) {
     a.reset();
     b.reset();
 }
+// A card may be related to an effect, and the last attack's cost be remembered, when that effect is long over.
+void check_deleted_effect(Host &host) {
+    auto source = setup(host, 55144522u);
+    auto *handler = *source->cards.begin();
+    auto *ended = source->new_effect();
+    ended->owner = handler;
+    handler->create_relation(ended);
+    source->game_field->core.tpchain.emplace_back().triggering_effect = ended;
+    source->delete_effect(ended);
+    capture(*source);
+}
 } // namespace
 int main(int argc, char **argv) {
     try {
@@ -112,6 +124,7 @@ int main(int argc, char **argv) {
         host.load_cards();
         for (auto code : {55144522u, 83764718u, 100000001u})
             check(host, code);
+        check_deleted_effect(host);
         require(host.errors.empty(), "script errors");
         std::cout << "PASS checkpoint continuations, census, ownership, RNG, terminal restore, and "
                      "allocation failure\n";
