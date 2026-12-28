@@ -123,15 +123,20 @@ void check(Host &host, uint32_t spell) {
     a.reset();
     b.reset();
 }
-// A card may be related to an effect, and the last attack's cost be remembered, when that effect is long over.
+// A card may be related to an effect or have been granted it, and the last attack's cost be remembered, when that
+// effect is long over.
 void check_deleted_effect(Host &host) {
     auto source = setup(host, 55144522u);
     auto *handler = *source->cards.begin();
     auto *ended = source->new_effect();
-    ended->owner = handler;
+    auto *granting = source->new_effect();
+    ended->owner = granting->owner = handler;
     handler->create_relation(ended);
     source->game_field->core.tpchain.emplace_back().triggering_effect = ended;
+    auto &grants = source->game_field->effects.grant_effect;
+    grants.emplace(granting, field_effect::gain_effects{{handler, ended}});
     source->delete_effect(ended);
+    require(grants.find(granting)->second.count(handler), "a card would be granted an ended effect again");
     capture(*source);
 }
 } // namespace
