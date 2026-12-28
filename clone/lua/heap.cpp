@@ -54,12 +54,12 @@ void differ(const unsigned char *now, std::size_t extent, HeapSnapshot &snapshot
 Heap::Heap(std::size_t capacity) : capacity_(capacity) {
 }
 Heap::~Heap() = default;
-void *Heap::allocate(void *opaque, void *previous, std::size_t, std::size_t size) noexcept {
+void *Heap::allocate(void *opaque, void *previous, std::size_t old_size, std::size_t size) noexcept {
     auto &heap = *static_cast<Heap *>(opaque);
     try {
         if (size == 0) {
             if (previous) {
-                heap.region_->release(previous);
+                heap.region_->release(previous, old_size);
                 ++heap.releases;
             }
             return nullptr;
@@ -68,7 +68,7 @@ void *Heap::allocate(void *opaque, void *previous, std::size_t, std::size_t size
             return nullptr;
         if (!heap.region_)
             heap.region_ = std::make_unique<Region>(heap.capacity_);
-        auto *result = heap.region_->resize(previous, size);
+        auto *result = heap.region_->resize(previous, old_size, size);
         ++heap.allocations;
         if (previous)
             ++heap.releases;

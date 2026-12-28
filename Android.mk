@@ -51,7 +51,6 @@ LOCAL_SRC_FILES := clone.cpp \
 
 LOCAL_CFLAGS   := -pedantic -Wextra -fvisibility=hidden -DOCGCORE_EXPORT_FUNCTIONS -DNDEBUG
 LOCAL_CPPFLAGS := -fexceptions -frtti
-LOCAL_C_INCLUDES += $(BOOST_ROOT)
 ifeq ($(TARGET_ARCH_ABI), arm64-v8a)
 LOCAL_LDFLAGS += "-Wl,-z,max-page-size=16384"
 LOCAL_LDFLAGS += "-Wl,-z,common-page-size=16384"

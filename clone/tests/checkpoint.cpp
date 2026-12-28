@@ -29,6 +29,27 @@ std::string digest(duel &d) {
     result.append(reinterpret_cast<const char *>(data.data()), data.size());
     return result;
 }
+// Blocks of every size are aligned, hold what was asked for, and overlap no other.
+void sizes() {
+    ocg::lua_clone::Heap heap(16 * 1024 * 1024);
+    std::map<unsigned char *, std::size_t> given;
+    for (std::size_t size = 1; size < 100000; size += 1 + size / 7)
+        for (int twice = 0; twice < 2; ++twice) {
+            auto *block = static_cast<unsigned char *>(ocg::lua_clone::Heap::allocate(&heap, nullptr, 0, size));
+            require(block && reinterpret_cast<std::uintptr_t>(block) % 16 == 0, "alignment");
+            given.emplace(block, size);
+        }
+    const auto blocks = heap.blocks();
+    require(blocks.size() == given.size(), "census");
+    auto block = blocks.begin();
+    unsigned char *end = nullptr;
+    for (const auto &[start, size] : given) {
+        require(start >= end && block->first == reinterpret_cast<std::uintptr_t>(start) && block->second >= size,
+                "blocks overlap");
+        end = start + (block++)->second;
+    }
+    require(static_cast<std::size_t>(end - given.begin()->first) <= heap.extent().second, "a block outside the heap");
+}
 void allocator() {
     ocg::lua_clone::Heap heap(256 * 1024);
     auto *first = ocg::lua_clone::Heap::allocate(&heap, nullptr, 0, 32);
@@ -117,6 +138,7 @@ void check_deleted_effect(Host &host) {
 int main(int argc, char **argv) {
     try {
         require(argc == 3, "scripts and fixtures required");
+        sizes();
         allocator();
         Host host;
         host.scripts = argv[1];

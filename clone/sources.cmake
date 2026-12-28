@@ -1,4 +1,3 @@
-include("${CMAKE_CURRENT_LIST_DIR}/dependencies.cmake")
 set(OCG_CLONE_SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/persistence/api.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/persistence/graph.cpp"

@@ -6,117 +6,74 @@
 #include <new>
 #include <stdexcept>
 namespace ocg::lua_clone {
-Region::Region(std::size_t capacity) : buffer_(capacity) {
-    const auto initial = std::min(capacity, quantum * 2);
-    if (initial < quantum)
-        throw std::invalid_argument("Lua reserve is smaller than 64 KiB");
-    buffer_.commit(initial);
-    segment_ = Segment(boost::interprocess::create_only, buffer_.data(), initial);
-    auto *value = ::new (segment_.allocate(sizeof(State))) State{};
-    state_offset_ = offset(value);
+namespace {
+/** How much the region grows by at least. */
+constexpr std::size_t quantum = 64u * 1024u;
+/** What a run of small blocks takes at most. */
+constexpr std::size_t stretch = 4096;
+} // namespace
+Region::Region(std::size_t capacity) : buffer_(capacity), state_(static_cast<State *>(buffer_.data())) {
+    if (capacity < quantum || capacity > std::numeric_limits<std::uint32_t>::max())
+        throw std::invalid_argument("a Lua heap holds from 64 KiB to 4 GiB");
+    buffer_.commit(quantum);
+    ::new (static_cast<void *>(state_)) State{};
+    state_->extent = quantum;
+    state_->top = sizeof(State);
 }
-Region::Region(const Region &source) : buffer_(source.buffer_.capacity()) {
+Region::Region(const Region &source)
+    : buffer_(source.buffer_.capacity()), state_(static_cast<State *>(buffer_.data())) {
     const auto size = source.extent();
     buffer_.commit(size);
     std::memcpy(buffer_.data(), source.buffer_.data(), size);
-    segment_ = Segment(boost::interprocess::open_only, buffer_.data(), size);
-    state_offset_ = source.state_offset_;
 }
-std::uintptr_t Region::base() const noexcept {
-    return reinterpret_cast<std::uintptr_t>(buffer_.data());
-}
-std::size_t Region::extent() const noexcept {
-    return segment_.get_size();
-}
-std::size_t Region::offset(const void *pointer) const noexcept {
-    return static_cast<const unsigned char *>(pointer) -
-           static_cast<const unsigned char *>(buffer_.data());
-}
-Region::Block *Region::block(std::size_t value) const noexcept {
-    return reinterpret_cast<Block *>(static_cast<unsigned char *>(buffer_.data()) + value);
-}
-Region::State &Region::state() const noexcept {
-    return *reinterpret_cast<State *>(static_cast<unsigned char *>(buffer_.data()) + state_offset_);
-}
-bool Region::empty() const noexcept {
-    return state().count == 0;
-}
-void *Region::allocate(std::size_t size) {
-    if (size > buffer_.capacity() - sizeof(Block) - alignment)
+void Region::carve(std::size_t kind) {
+    const auto each = size_of(kind);
+    const auto count = std::max<std::size_t>(1, (stretch - sizeof(Run)) / each);
+    const auto start = state_->top + sizeof(Run);
+    const auto top = start + count * each;
+    if (top > buffer_.capacity())
         throw std::bad_alloc();
-    const auto capacity = (size + alignment - 1) / alignment * alignment;
-    const auto index = capacity / alignment - 1;
-    auto &control = state();
-    Block *value = nullptr;
-    if (index < classes && control.free[index]) {
-        value = block(control.free[index]);
-        control.free[index] = value->next;
-    } else {
-        for (;;) {
-            try {
-                value = static_cast<Block *>(segment_.allocate(sizeof(Block) + capacity));
-                break;
-            } catch (const boost::interprocess::bad_alloc &) {
-                const auto extent = segment_.get_size();
-                const auto growth = std::max(
-                    quantum, ((capacity + sizeof(Block) + quantum - 1) / quantum) * quantum);
-                if (growth > buffer_.capacity() - extent)
-                    throw std::bad_alloc();
-                buffer_.commit(extent + growth);
-                segment_.grow(growth);
-            }
-        }
-        ::new (static_cast<void *>(value)) Block{0, capacity, 0, 0};
+    if (top > state_->extent) {
+        const auto extent = std::min(buffer_.capacity(), (top + quantum - 1) / quantum * quantum);
+        buffer_.commit(extent);
+        state_->extent = static_cast<std::uint32_t>(extent);
     }
-    value->size = size;
-    value->previous = 0;
-    value->next = control.live;
-    if (control.live)
-        block(control.live)->previous = offset(value);
-    control.live = offset(value);
-    ++control.count;
-    return value + 1;
+    ::new (at<void>(state_->top))
+        Run{state_->runs, static_cast<std::uint32_t>(kind), static_cast<std::uint32_t>(count)};
+    state_->runs = state_->top;
+    state_->top = static_cast<std::uint32_t>(top);
+    // Last to first, so the blocks are handed out in the order they lie in.
+    for (auto block = count; block-- > 0;)
+        give(at<void>(start + block * each), kind);
 }
-void Region::release(void *pointer) noexcept {
-    if (!pointer)
-        return;
-    auto *value = static_cast<Block *>(pointer) - 1;
-    auto &control = state();
-    if (value->previous)
-        block(value->previous)->next = value->next;
-    else
-        control.live = value->next;
-    if (value->next)
-        block(value->next)->previous = value->previous;
-    --control.count;
-    const auto index = value->capacity / alignment - 1;
-    if (index < classes) {
-        value->next = control.free[index];
-        control.free[index] = offset(value);
-    } else
-        segment_.deallocate(value);
-}
-void *Region::resize(void *pointer, std::size_t size) {
-    if (!pointer)
+void *Region::resize(void *block, std::size_t old, std::size_t size) {
+    if (!block)
         return allocate(size);
-    auto *value = static_cast<Block *>(pointer) - 1;
-    if (size <= value->capacity) {
-        value->size = size;
-        return pointer;
-    }
+    if (kind_of(old) == kind_of(size))
+        return block;
     auto *next = allocate(size);
-    std::memcpy(next, pointer, std::min(size, value->size));
-    release(pointer);
+    std::memcpy(next, block, std::min(old, size));
+    release(block, old);
     return next;
 }
 std::vector<std::pair<std::uintptr_t, std::size_t>> Region::blocks() const {
+    std::vector<std::uint32_t> unused;
+    for (auto next : state_->free)
+        for (; next; next = at<Free>(next)->next)
+            unused.push_back(next);
+    std::sort(unused.begin(), unused.end());
     std::vector<std::pair<std::uintptr_t, std::size_t>> result;
-    result.reserve(state().count);
-    for (auto at = state().live; at; at = block(at)->next) {
-        const auto *value = block(at);
-        result.emplace_back(reinterpret_cast<std::uintptr_t>(value + 1), value->size);
+    result.reserve(state_->live);
+    for (auto next = state_->runs; next; next = at<Run>(next)->previous) {
+        const auto &run = *at<Run>(next);
+        const auto each = size_of(run.kind);
+        for (std::size_t block = 0; block < run.count; ++block) {
+            const auto offset = next + sizeof(Run) + block * each;
+            if (!std::binary_search(unused.begin(), unused.end(), offset))
+                result.emplace_back(base() + offset, each);
+        }
     }
-    if (result.size() != state().count)
+    if (result.size() != state_->live)
         throw std::logic_error("inconsistent Lua allocation census");
     std::sort(result.begin(), result.end());
     return result;

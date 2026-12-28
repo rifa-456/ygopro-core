@@ -22,11 +22,6 @@ local ocgcore_config=function()
 	filter { "system:macosx or ios", "files:processor_visit.cpp" }
 		buildoptions { "-fno-exceptions" }
 	filter {}
-	filter { "files:clone/lua/heap.cpp or clone/lua/region.cpp" }
-		rtti "On"
-	filter {}
-	local boost_root=os.getenv("BOOST_ROOT")
-	if boost_root then externalincludedirs { boost_root } end
 	links { "lua" }
 	externalincludedirs { "lua/src" }
 end
