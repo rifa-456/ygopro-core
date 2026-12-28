@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "api.h"
 #include "../../ocgapi.h"
+#include "../lua/collector.h"
 #include "archive.h"
 void duel_archive::callbacks(duel &d, const OCG_CloneCallbacks &c) {
     d.read_card_callback = c.cardReader;
@@ -30,6 +31,8 @@ std::vector<unsigned char> save(duel &source) {
     if (status != OCG_CLONE_SUCCESS)
         throw std::invalid_argument("snapshot clone is unsupported");
     std::unique_ptr<duel> owned(static_cast<duel *>(copied));
+    // While Lua's collector sweeps, garbage it has yet to free can name what it already freed.
+    ocg::lua_clone::rest(owned->lua->current_state, false);
     std::vector<unsigned char> data;
     duel_archive(*owned, data, false).run();
     return data;
