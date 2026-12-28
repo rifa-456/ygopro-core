@@ -6,8 +6,9 @@
 #include <vector>
 #include "lua.h"
 #include "lstate.h"
-#if !defined(LUA_OCG_CLONE_ABI) || LUA_OCG_CLONE_ABI != 1
-#error "ocgcore cloning requires the matching Lua fork (clone ABI 1)"
+// Copying knows every field of Lua's objects, which a release may change.
+#if !defined(LUA_OCG_CLONE_ABI) || LUA_OCG_CLONE_ABI != 1 || LUA_VERSION_RELEASE_NUM != 50408
+#error "ocgcore cloning requires the matching Lua fork (clone ABI 1, Lua 5.4.8)"
 #endif
 
 namespace ocg::lua_clone {
