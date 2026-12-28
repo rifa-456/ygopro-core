@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "buffer.h"
+#include <array>
+#include <mutex>
 #include <new>
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -10,7 +12,35 @@
 #include <sys/mman.h>
 #endif
 namespace ocg::memory {
+namespace {
+/** The mappings of the last buffers to go. A duel often starts as another ends, and takes its pages over from it. */
+struct Spare {
+    struct Mapping {
+        void *data;
+        std::size_t capacity, committed;
+    };
+    static constexpr std::size_t largest = 8u * 1024u * 1024u;
+    std::mutex mutex;
+    std::array<Mapping, 8> mappings;
+    std::size_t count{};
+};
+Spare &spare() {
+    // Never destroyed, since a duel may be closed while the process ends.
+    static auto *value = new Spare;
+    return *value;
+}
+} // namespace
 Buffer::Buffer(std::size_t capacity) : capacity_(capacity) {
+    {
+        auto &kept = spare();
+        const std::scoped_lock lock(kept.mutex);
+        if (kept.count && kept.mappings[kept.count - 1].capacity == capacity) {
+            const auto &last = kept.mappings[--kept.count];
+            data_ = last.data;
+            committed_ = last.committed;
+            return;
+        }
+    }
 #if defined(_WIN32)
     data_ = VirtualAlloc(nullptr, capacity, MEM_RESERVE, PAGE_NOACCESS);
     if (!data_)
@@ -30,12 +60,20 @@ Buffer::Buffer(std::size_t capacity) : capacity_(capacity) {
 #endif
 }
 Buffer::~Buffer() {
+    if (!data_)
+        return;
+    if (committed_ <= Spare::largest) {
+        auto &kept = spare();
+        const std::scoped_lock lock(kept.mutex);
+        if (kept.count < kept.mappings.size()) {
+            kept.mappings[kept.count++] = {data_, capacity_, committed_};
+            return;
+        }
+    }
 #if defined(_WIN32)
-    if (data_)
-        VirtualFree(data_, 0, MEM_RELEASE);
+    VirtualFree(data_, 0, MEM_RELEASE);
 #else
-    if (data_)
-        munmap(data_, capacity_);
+    munmap(data_, capacity_);
 #endif
 }
 void Buffer::commit(std::size_t size) {
