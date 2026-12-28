@@ -2,6 +2,8 @@
 #include "../ocgapi.h"
 #include "graph/copy.h"
 
+#include <array>
+#include <cstring>
 #include <random>
 
 void duel_clone::reseed_core(duel& branch, uint64_t seed) {
@@ -11,7 +13,25 @@ void duel_clone::reseed_core(duel& branch, uint64_t seed) {
         word = generator();
     if(state == RNG::Xoshiro256StarStar::StateType{})
         state[0] = 1;
+    reseed_core(branch, state);
+}
+
+void duel_clone::reseed_core(duel& branch, const RNG::Xoshiro256StarStar::StateType& state) {
     branch.random = RNG::Xoshiro256StarStar(state);
+}
+
+bool duel_clone::same_random(duel& one, duel& other) {
+    // Lua's functions for random numbers share one upvalue, which holds their state.
+    const auto lua_random = [](duel& value) {
+        auto* L = value.lua->lua_state;
+        lua_getfield(L, LUA_REGISTRYINDEX, "ocgcore.clone.randomseed");
+        lua_getupvalue(L, -1, 1);
+        std::array<uint64_t, 4> state;
+        std::memcpy(state.data(), lua_touserdata(L, -1), sizeof(state));
+        lua_pop(L, 2);
+        return state;
+    };
+    return std::memcmp(&one.random, &other.random, sizeof(one.random)) == 0 && lua_random(one) == lua_random(other);
 }
 
 int OCG_CloneDuelWithSeed(OCG_Duel* output, OCG_Duel source,

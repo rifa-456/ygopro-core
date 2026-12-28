@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <thread>
+#include "clone/graph/copy.h"
 #include "support/duel_fixture.h"
 using namespace ocg::test;
 
@@ -17,8 +18,10 @@ void check_seeded_clone(duel& source, Host& host) {
     DuelPtr b(static_cast<duel*>(second));
     require(before == source.lua->heap.fingerprint(), "reseed mutated source VM");
     for(int i = 0; i < 8; ++i) {
-        require(a->get_next_integer(1, 1000000) == b->get_next_integer(1, 1000000),
-                "seeded core streams diverged");
+        require(duel_clone::same_random(*a, *b), "equal random numbers taken for others");
+        const auto core = a->get_next_integer(1, 1000000);
+        require(!duel_clone::same_random(*a, *b), "missed a random number of the core");
+        require(core == b->get_next_integer(1, 1000000), "seeded core streams diverged");
         auto sample = [](duel& d) {
             auto* L = d.lua->lua_state;
             lua_getglobal(L, "math");
@@ -30,7 +33,9 @@ void check_seeded_clone(duel& source, Host& host) {
             lua_pop(L, 2);
             return value;
         };
-        require(sample(*a) == sample(*b), "seeded Lua streams diverged");
+        const auto lua = sample(*a);
+        require(!duel_clone::same_random(*a, *b), "missed a random number of Lua");
+        require(lua == sample(*b), "seeded Lua streams diverged");
     }
     auto exact = clone(*a, host);
     require(a->get_next_integer(1, 1000000) == exact->get_next_integer(1, 1000000),

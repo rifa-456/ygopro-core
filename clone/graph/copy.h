@@ -130,6 +130,9 @@ class duel_clone {
 public:
     static void reseed(duel& branch,uint64_t seed);
     static void reseed_core(duel& branch, uint64_t seed);
+    static void reseed_core(duel& branch, const RNG::Xoshiro256StarStar::StateType& state);
+    /** Whether both duels have the same random numbers ahead, the core's and Lua's. */
+    static bool same_random(duel& one, duel& other);
     duel_clone(duel& s, duel& d):source(s),destination(d) {}
     void run();
     void run_core();
