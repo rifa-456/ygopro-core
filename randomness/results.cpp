@@ -117,11 +117,11 @@ bool duel_random_results::keeps(const card_set &from, uint32_t place) {
     return false;
 }
 
-int32_t duel_random_results::pick(duel &owner, const card_set &from, const card_set &taken, bool placed, uint32_t kind) {
+int32_t duel_random_results::pick(duel &owner, const card_set &from, const card_set &taken, uint32_t deck, uint32_t kind) {
     const auto high = static_cast<int32_t>(from.size()) - 1;
     // A chance result forced by number is a replay's, which picks as the run it replays did.
     if (chances.empty() && shuffles_ == 0) {
-        for (auto queued = card_ids.begin(); !placed && queued != card_ids.end(); ++queued) {
+        for (auto queued = card_ids.begin(); !deck && queued != card_ids.end(); ++queued) {
             int32_t place = 0;
             for (auto *pcard : from) {
                 if (pcard->cardid == *queued && !taken.count(pcard)) {
@@ -136,13 +136,14 @@ int32_t duel_random_results::pick(duel &owner, const card_set &from, const card_
         for (auto queued = cards.begin(); queued != cards.end(); ++queued) {
             const auto index = static_cast<std::size_t>(queued - cards.begin());
             const auto where = index < places.size() ? places[index] : 0;
-            if (placed && where == 0)
+            if (deck && where != deck)
                 continue;
             int32_t place = 0;
             for (auto *pcard : from) {
                 const auto named = pcard->data.code == *queued || (pcard->data.alias && pcard->data.alias == *queued);
-                const auto there = where == 0 || where == ((static_cast<uint32_t>(pcard->current.controler) << 16) |
-                                                           pcard->current.location);
+                const auto there = deck || where == 0 ||
+                                   where == ((static_cast<uint32_t>(pcard->current.controler) << 16) |
+                                             pcard->current.location);
                 if (named && there && !taken.count(pcard)) {
                     if (index < places.size())
                         places.erase(places.begin() + static_cast<std::ptrdiff_t>(index));

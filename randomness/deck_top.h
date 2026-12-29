@@ -27,20 +27,23 @@ class duel_forced_deck_top {
   public:
     /** Before the duel reads the top count cards of player's deck, draw the card of each of those positions that no
         read drew yet. Nothing is drawn inside a script's check of whether an effect could be activated or a condition
-        holds, which is hypothetical, nor with drawing unset. */
-    void prepare(field &owner, uint8_t player, uint32_t count);
+        holds, which is hypothetical, nor with drawing unset. resting says that the deck is that of a tag duel's
+        resting partner, put in play for this read: the host names its cards apart, with controller 2 or 3. */
+    void prepare(field &owner, uint8_t player, uint32_t count, bool resting = false);
     /** The card left player's deck: it is forgotten and, with drawing set, listed as departed. */
     void leave(uint8_t player, const card *pcard);
-    /** The card with fieldid moved inside player's deck; anywhere but its top, it is forgotten. */
-    void moved(uint8_t player, uint32_t fieldid, bool to_top) noexcept;
-    /** player's deck was shuffled, so every card a read drew from it is forgotten. With drawing set, the deck is to be
-        sorted into its fixed order when it next settles. */
-    void release(uint8_t player) noexcept;
+    /** The card moved inside player's deck; anywhere but its top, it is forgotten. */
+    void moved(uint8_t player, const card *pcard, bool to_top) noexcept;
+    /** player's deck was shuffled, so every card a read drew from it is forgotten; those of the deck of a tag duel's
+        resting partner are not. With drawing set, the deck is to be sorted into its fixed order when it next
+        settles. */
+    void release(const field &owner, uint8_t player) noexcept;
     /** Sort each deck shuffled since it last settled into its fixed order: by a mix of each card's id, which no move
         changes, so the order depends on which cards the deck holds and on nothing a run did. */
     void settle(field &owner);
 
-    /** Per player, the field ids of the cards of the deck that a read drew and that are still where it found them. */
+    /** Per player, the ids (card::cardid) of the cards of the deck that a read drew and that are still where it found
+        them, in a tag duel those of both partners' decks. */
     std::vector<uint32_t> seen[2];
     /** Whether a read of a deck's top draws its cards. */
     bool drawing = false;

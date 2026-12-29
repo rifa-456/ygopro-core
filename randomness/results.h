@@ -63,13 +63,13 @@ class duel_random_results {
     int32_t next_or(duel &owner, int32_t low, int32_t high, int32_t otherwise);
     /** The place among from of the card a random pick takes, the cards in taken excepted: the first card queued by its
         id that from holds, or the first queued by its code that from holds where its place says, recorded as a forced
-        draw, or else a draw like any other. A chance result forced ahead goes first. With placed set, the cards queued
-        by id and a queued card whose place says anywhere are passed over. A queued card taken is recorded as a draw of
-        kind. */
-    int32_t pick(duel &owner, const card_set &from, const card_set &taken, bool placed = false,
+        draw, or else a draw like any other. A chance result forced ahead goes first. With deck, the place of the deck
+        whose top is read, only the cards queued by code with exactly that place count. A queued card taken is recorded
+        as a draw of kind. */
+    int32_t pick(duel &owner, const card_set &from, const card_set &taken, uint32_t deck = 0,
                  uint32_t kind = OCG_DRAW_CARD);
     /** Whether a queued card has exactly this place, its controller times 0x10000 plus its location, and from holds a
-        card of its code there. */
+        card of its code. */
     bool named(const card_set &from, uint32_t place) const;
     /** Whether a read of a deck's top at place keeps the card already there because the host queued code 0 for it.
         Only when some card queued for place is 0 are the cards queued for it read in order, as each position the reads

@@ -18,16 +18,16 @@ uint64_t fixed_place(const card *pcard) {
     return mixed ^ (mixed >> 31);
 }
 
-bool holds(const std::vector<uint32_t> &ids, uint32_t fieldid) {
-    return std::find(ids.begin(), ids.end(), fieldid) != ids.end();
+bool holds(const std::vector<uint32_t> &ids, const card *pcard) {
+    return std::find(ids.begin(), ids.end(), pcard->cardid) != ids.end();
 }
 
-void forget(std::vector<uint32_t> &ids, uint32_t fieldid) {
-    ids.erase(std::remove(ids.begin(), ids.end(), fieldid), ids.end());
+void forget(std::vector<uint32_t> &ids, const card *pcard) {
+    ids.erase(std::remove(ids.begin(), ids.end(), pcard->cardid), ids.end());
 }
 }
 
-void duel_forced_deck_top::prepare(field &owner, uint8_t player, uint32_t count) {
+void duel_forced_deck_top::prepare(field &owner, uint8_t player, uint32_t count, bool resting) {
     // A script's check sees the cards where they are, and draws, records and fixes none, so the read the effect makes
     // when it runs takes the cards the host names.
     if (player > 1 || !drawing || owner.pduel->lua->checking > 0)
@@ -35,20 +35,20 @@ void duel_forced_deck_top::prepare(field &owner, uint8_t player, uint32_t count)
     auto &deck = owner.player[player].list_main;
     auto &known = seen[player];
     auto &results = owner.pduel->random_results;
-    const auto place = (static_cast<uint32_t>(player) << 16) | LOCATION_DECK;
+    const auto place = (static_cast<uint32_t>(resting ? player + 2 : player) << 16) | LOCATION_DECK;
     bool moved = false;
     for (std::size_t depth = 0; depth < count && depth < deck.size(); ++depth) {
         const auto top = deck.size() - 1 - depth;
-        if (holds(known, deck[top]->fieldid))
+        if (holds(known, deck[top]))
             continue;
         // The shuffles could have put any unread card at or below this position here.
         card_set below;
         for (std::size_t index = 0; index <= top; ++index)
-            if (!holds(known, deck[index]->fieldid))
+            if (!holds(known, deck[index]))
                 below.insert(deck[index]);
         int32_t chosen = 0;
         if (results.chances.empty() && !results.keeps(below, place) && results.named(below, place)) {
-            chosen = results.pick(*owner.pduel, below, {}, true, OCG_DRAW_NAMED);
+            chosen = results.pick(*owner.pduel, below, {}, place, OCG_DRAW_NAMED);
         } else {
             // Recorded, so that a replay finds the same card whatever order its deck is in.
             const auto here = static_cast<int32_t>(std::distance(below.begin(), below.find(deck[top])));
@@ -61,7 +61,7 @@ void duel_forced_deck_top::prepare(field &owner, uint8_t player, uint32_t count)
             std::swap(deck[found], deck[top]);
             moved = true;
         }
-        known.push_back(picked->fieldid);
+        known.push_back(picked->cardid);
     }
     if (moved)
         owner.reset_sequence(player, LOCATION_DECK);
@@ -72,19 +72,20 @@ void duel_forced_deck_top::leave(uint8_t player, const card *pcard) {
         return;
     if (drawing)
         departed[player].push_back(pcard->cardid);
-    forget(seen[player], pcard->fieldid);
+    forget(seen[player], pcard);
 }
 
-void duel_forced_deck_top::moved(uint8_t player, uint32_t fieldid, bool to_top) noexcept {
+void duel_forced_deck_top::moved(uint8_t player, const card *pcard, bool to_top) noexcept {
     if (player > 1 || to_top)
         return;
-    forget(seen[player], fieldid);
+    forget(seen[player], pcard);
 }
 
-void duel_forced_deck_top::release(uint8_t player) noexcept {
+void duel_forced_deck_top::release(const field &owner, uint8_t player) noexcept {
     if (player > 1)
         return;
-    seen[player].clear();
+    for (const auto *pcard : owner.player[player].list_main)
+        forget(seen[player], pcard);
     if (drawing)
         sorting[player] = true;
 }

@@ -173,7 +173,7 @@ void picked_in_turn(Host &host) {
     OCG_DuelForceRandomCardIds(source.get(), &order[0]->cardid, 1);
     OCG_DuelForceRandomCardIds(source.get(), &order[2]->cardid, 1);
     auto &results = source->random_results;
-    results.pick(*source, from, {}, true);
+    results.pick(*source, from, {}, LOCATION_DECK);
     require(results.card_ids.size() == 1, "id taken by a read of a deck's top");
     OCG_DuelForceChanceResults(source.get(), &chance, 1);
     require(results.pick(*source, from, {}) == 0, "chance result not first");

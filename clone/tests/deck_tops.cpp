@@ -353,6 +353,69 @@ void departed(Host &host) {
     take_top(*plain, 0);
     require(plain->forced_deck_top.departed[0].empty(), "a card listed without drawing set");
 }
+
+// A card that a swap of the deck and the graveyard sends away is forgotten: put back on the deck, it is drawn like any
+// other, though the one card that was in the graveyard made a deck too small to shuffle.
+void swapped_with_the_graveyard(Host &host) {
+    auto source = drawing(host);
+    const auto deck = deck_codes(*source, 0);
+    const auto buried = source->game_field->player[0].list_grave.front()->data.code;
+    name(*source, 0, {deck[1]});
+    read_top(*source, 0, 1);
+    auto *looked = source->game_field->player[0].list_main.back();
+    source->game_field->swap_deck_and_grave(0);
+    require(source->forced_deck_top.departed[0].size() == deck.size(), "the cards swapped away not listed");
+    source->game_field->move_card(0, looked, LOCATION_DECK, 0);
+    name(*source, 0, {buried});
+    read_top(*source, 0, 1);
+    require(top(*source, 0) == buried, "a card back from the graveyard kept as if a read had drawn it there");
+}
+
+// Partners of a tag duel have a deck each. Each is dealt the cards named for them, though both decks hold them all, and
+// a name left over is not given to the other. A shuffle of one's deck keeps what a look showed of the other's, and an
+// effect that takes a card of the one who rests has it forgotten.
+void partners(Host &host) {
+    std::vector<uint32_t> deck;
+    auto source = setup(host, not_in_deck, 2, [&](duel &d) {
+        deck = deck_codes(d, 0);
+        for (uint8_t team = 0; team < 2; ++team)
+            for (const auto code : deck) {
+                OCG_NewCardInfo card{};
+                card.team = card.con = team;
+                card.duelist = 1;
+                card.code = code;
+                card.loc = LOCATION_DECK;
+                OCG_DuelNewCard(&d, &card);
+            }
+        OCG_DuelDrawDeckTops(&d, 1);
+        constexpr uint32_t resting = (2u << 16) | LOCATION_DECK;
+        const std::array<uint32_t, 5> named{deck[0], deck[2], deck[4], deck[1], deck[3]};
+        const std::array<uint32_t, 5> places{resting, resting, resting, LOCATION_DECK, LOCATION_DECK};
+        require(OCG_DuelForceRandomCardsFrom(&d, named.data(), places.data(), 5) == OCG_RANDOM_SUCCESS,
+                "cards not named");
+    });
+    auto &side = source->game_field->player[0];
+    const auto &hand = side.extra_lists_hand.front();
+    require(hand[0]->data.code == deck[0] && hand[1]->data.code == deck[2], "the resting hand is not the named cards");
+    const auto held = hand_codes(*source, 0);
+    require(std::count(held.begin(), held.end(), deck[1]) && std::count(held.begin(), held.end(), deck[3]),
+            "the hand of the partner who plays is not the named cards");
+    require(source->forced_deck_top.seen[0].empty(), "the cards dealt not forgotten");
+    name(*source, 0, {deck[5], deck[4]});
+    read_top(*source, 0, 2);
+    const std::vector<card *> looked(side.list_main.end() - 2, side.list_main.end());
+    require(looked[1]->data.code == deck[5] && looked[0]->data.code == deck[4], "the named cards not shown");
+    source->game_field->tag_swap(0);
+    read_top(*source, 0, 1);
+    require(source->forced_deck_top.seen[0].size() == 3, "a look at one partner's deck not kept beside the other's");
+    source->game_field->shuffle(0, LOCATION_DECK);
+    require(source->forced_deck_top.seen[0] == std::vector<uint32_t>{looked[1]->cardid, looked[0]->cardid},
+            "a shuffle forgot the cards seen of the resting partner's deck");
+    source->game_field->move_card(0, looked[1], LOCATION_GRAVE, 0);
+    require(source->forced_deck_top.seen[0] == std::vector<uint32_t>{looked[0]->cardid} &&
+                source->forced_deck_top.departed[0].back() == looked[1]->cardid,
+            "a card taken from the resting partner's deck not forgotten");
+}
 }
 
 int main(int argc, char **argv) {
@@ -377,6 +440,8 @@ int main(int argc, char **argv) {
         replayed(host);
         fixed_order(host);
         departed(host);
+        swapped_with_the_graveyard(host);
+        partners(host);
         require(host.errors.empty(), "script errors");
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

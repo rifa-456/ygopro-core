@@ -5030,9 +5030,14 @@ bool field::process(Processors::Startup& arg) {
 			for(size_t l = 0; l < list_size; l++) {
 				auto& main = player[p].extra_lists_main[l];
 				auto& hand = player[p].extra_lists_hand[l];
+				// A read draws from the deck in play, so this partner's takes its place for the read.
+				main.swap(player[p].list_main);
+				pduel->forced_deck_top.prepare(*this, p, player[p].start_count, true);
+				main.swap(player[p].list_main);
 				for(int i = 0; i < player[p].start_count && !main.empty(); ++i) {
 					card* pcard = main.back();
 					main.pop_back();
+					pduel->forced_deck_top.leave(p, pcard);
 					hand.push_back(pcard);
 					pcard->current.controler = p;
 					pcard->current.location = LOCATION_HAND;

@@ -81,7 +81,8 @@ OCGAPI int OCG_DuelForceRandomCards(OCG_Duel duel, const uint32_t* codes, uint32
    OCG_DuelDrawDeckTops, the cards queued from a deck are the cards the next reads of its top find, first to last.
    Code 0 with a deck's place stands for a position whose card the host does not know, and keeps the card already
    there; once one is queued, the cards queued for that deck are read in order, one per position, and a code the deck
-   no longer holds is dropped. */
+   no longer holds is dropped. In a tag duel, controllers 0 and 1 are the partners who play when the card is read or
+   picked, and 2 and 3 are the partners of 0 and 1 who rest, for the hands they are dealt while the duel starts. */
 OCGAPI int OCG_DuelForceRandomCardsFrom(OCG_Duel duel, const uint32_t* codes, const uint32_t* places, uint32_t count);
 /* As OCG_DuelForceRandomCards, by the cards' ids, which tell two copies of a card apart, instead of their codes. A
    card's id is the number it was created with (card::cardid, Card.GetCardID in a script). It replaces any ids left

@@ -223,6 +223,8 @@ void field::remove_card(card* pcard) {
 	if(auto* pile = resting_pile(pcard)) {
 		for(auto it = pile->erase(pile->begin() + pcard->current.sequence); it != pile->end(); ++it)
 			--(*it)->current.sequence;
+		if(pcard->current.location == LOCATION_DECK)
+			pduel->forced_deck_top.leave(playerid, pcard);
 		if(pcard->current.location == LOCATION_EXTRA && (pcard->data.type & TYPE_PENDULUM) && (pcard->current.position & POS_FACEUP))
 			--player[playerid].extra_extra_p_count[pile - player[playerid].extra_lists_extra.data()];
 	} else switch (pcard->current.location) {
@@ -307,7 +309,7 @@ bool field::move_card(uint8_t playerid, card* pcard, uint8_t location, uint8_t s
 							core.shuffle_deck_check[playerid] = true;
 					}
 					reset_sequence(playerid, LOCATION_DECK);
-					pduel->forced_deck_top.moved(playerid, pcard->fieldid, sequence == 0);
+					pduel->forced_deck_top.moved(playerid, pcard, sequence == 0);
 					pcard->previous.controler = preplayer;
 					pcard->current.controler = playerid;
 					message->write(pcard->get_info_location());
@@ -976,7 +978,7 @@ void field::shuffle(uint8_t playerid, uint8_t location) {
 			upper_bound -= player[playerid].extra_p_count;
 		pduel->random_results.arrange(to_shuffle.data(), upper_bound);
 		if(upper_bound > 1) {
-			if(location == LOCATION_DECK) pduel->forced_deck_top.release(playerid);
+			if(location == LOCATION_DECK) pduel->forced_deck_top.release(*this, playerid);
 			const duel_random_results::shuffling scope(pduel->random_results);
 			for(int32_t i = 0; i < upper_bound - 1; ++i) {
 				auto r = pduel->get_next_integer(i, upper_bound - 1);
@@ -1068,6 +1070,7 @@ void field::swap_deck_and_grave(uint8_t playerid) {
 		pcard->previous.sequence = pcard->current.sequence;
 		pcard->enable_field_effect(false);
 		pcard->cancel_field_effect();
+		pduel->forced_deck_top.leave(playerid, pcard);
 	}
 	cur_player.list_grave.swap(cur_player.list_main);
 	auto message = pduel->new_message(MSG_SWAP_GRAVE_DECK);
