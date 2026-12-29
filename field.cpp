@@ -205,11 +205,27 @@ void field::add_card(uint8_t playerid, card* pcard, uint8_t location, uint8_t se
 	if (location == LOCATION_SZONE)
 		player[playerid].used_location |= 256 << sequence;
 }
+// Returns the pile of a tag duel's resting partner that a card is in, or nullptr if it is in none.
+card_vector* field::resting_pile(const card* pcard) {
+	auto& side = player[pcard->current.controler];
+	for(auto* piles : { &side.extra_lists_main, &side.extra_lists_hand, &side.extra_lists_extra }) {
+		for(auto& pile : *piles) {
+			if(pcard->current.sequence < pile.size() && pile[pcard->current.sequence] == pcard)
+				return &pile;
+		}
+	}
+	return nullptr;
+}
 void field::remove_card(card* pcard) {
 	if (pcard->current.controler == PLAYER_NONE || pcard->current.location == 0)
 		return;
 	uint8_t playerid = pcard->current.controler;
-	switch (pcard->current.location) {
+	if(auto* pile = resting_pile(pcard)) {
+		for(auto it = pile->erase(pile->begin() + pcard->current.sequence); it != pile->end(); ++it)
+			--(*it)->current.sequence;
+		if(pcard->current.location == LOCATION_EXTRA && (pcard->data.type & TYPE_PENDULUM) && (pcard->current.position & POS_FACEUP))
+			--player[playerid].extra_extra_p_count[pile - player[playerid].extra_lists_extra.data()];
+	} else switch (pcard->current.location) {
 	case LOCATION_MZONE:
 		player[playerid].list_mzone[pcard->current.sequence] = nullptr;
 		break;
@@ -274,7 +290,7 @@ bool field::move_card(uint8_t playerid, card* pcard, uint8_t location, uint8_t s
 		pcard->sendto_param.position = POS_FACEDOWN_DEFENSE;
 	}
 	if (pcard->current.location) {
-		if (pcard->current.location == location && pcard->current.pzone == pzone) {
+		if (pcard->current.location == location && pcard->current.pzone == pzone && !resting_pile(pcard)) {
 			if (pcard->current.location == LOCATION_DECK) {
 				if(preplayer == playerid) {
 					auto message = pduel->new_message(MSG_MOVE);

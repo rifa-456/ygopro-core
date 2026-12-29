@@ -428,6 +428,7 @@ public:
 	void reload_field_info();
 
 	void add_card(uint8_t playerid, card* pcard, uint8_t location, uint8_t sequence, bool pzone = false);
+	card_vector* resting_pile(const card* pcard);
 	void remove_card(card* pcard);
 	bool move_card(uint8_t playerid, card* pcard, uint8_t location, uint8_t sequence, bool pzone = false);
 	void swap_card(card* pcard1, card* pcard2, uint8_t new_sequence1, uint8_t new_sequence2);
