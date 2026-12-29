@@ -14,6 +14,18 @@ namespace {
 constexpr uint32_t hidden_locations = LOCATION_DECK | LOCATION_HAND | LOCATION_EXTRA | LOCATION_REMOVED |
     LOCATION_MZONE | LOCATION_SZONE;
 
+card* card_at(field& owner, uint8_t controller, uint32_t location, uint32_t sequence) {
+    if(controller < 2)
+        return owner.get_field_card(controller, location, sequence);
+    auto& side = owner.player[controller - 2];
+    for(auto* piles : { &side.extra_lists_main, &side.extra_lists_hand, &side.extra_lists_extra }) {
+        const auto& pile = piles->front();
+        if(sequence < pile.size() && pile[sequence]->current.location == location)
+            return pile[sequence];
+    }
+    return nullptr;
+}
+
 bool hidden(const card& target) {
     if(!(target.current.location & hidden_locations))
         return false;
@@ -70,12 +82,15 @@ void reidentify(duel& pduel, card& target, uint32_t code) {
 }
 
 int OCG_ReidentifyCard(OCG_Duel ocg_duel, uint8_t controller, uint32_t location, uint32_t sequence, uint32_t code) {
-    if(!ocg_duel || controller > 1 || !code)
+    if(!ocg_duel || controller > 3 || !code)
         return OCG_IDENTITY_INVALID_ARGUMENT;
     auto& pduel = *static_cast<duel*>(ocg_duel);
+    const bool resting = controller > 1;
+    if(resting && pduel.game_field->player[controller - 2].extra_lists_main.empty())
+        return OCG_IDENTITY_INVALID_ARGUMENT;
     if(pduel.has_ended || pduel.last_status != OCG_DUEL_STATUS_AWAITING)
         return OCG_IDENTITY_NOT_AWAITING;
-    card* target = pduel.game_field->get_field_card(controller, location, sequence);
+    card* target = card_at(*pduel.game_field, controller, location, sequence);
     if(!target)
         return OCG_IDENTITY_NOT_FOUND;
     if(!hidden(*target))
@@ -86,6 +101,9 @@ int OCG_ReidentifyCard(OCG_Duel ocg_duel, uint8_t controller, uint32_t location,
     // treat the duel as broken.
     try {
         reidentify(pduel, *target, code);
+        // field::tag_swap puts the card's effects on the field when its partner plays.
+        if(resting)
+            target->cancel_field_effect();
     } catch(const std::bad_alloc&) {
         return OCG_IDENTITY_ALLOCATION_FAILED;
     } catch(...) {

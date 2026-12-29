@@ -42,6 +42,37 @@ void identity(Host &host) {
         require(state(*copy) == state(*source), "clone diverged after re-identify");
     }
 }
+// A card in the hand of a tag duel's resting partner takes a new identity, whose effects wait until that partner plays.
+void resting(Host &host) {
+    const uint32_t spell = 100000001, normal = host.definitions.begin()->first;
+    auto source = setup(host, normal, 1, [&](duel &d) {
+        for (uint8_t team = 0; team < 2; ++team)
+            for (int i = 0; i < 4; ++i) {
+                OCG_NewCardInfo card{};
+                card.team = card.con = team;
+                card.duelist = 1;
+                card.code = normal;
+                card.loc = LOCATION_DECK;
+                OCG_DuelNewCard(&d, &card);
+            }
+    });
+    auto &field = *source->game_field;
+    auto *held = field.player[0].extra_lists_hand.front().front();
+    require(OCG_ReidentifyCard(source.get(), 2, LOCATION_HAND, 1, spell) == OCG_IDENTITY_NOT_FOUND,
+            "missing resting card found");
+    require(OCG_ReidentifyCard(source.get(), 2, LOCATION_GRAVE, 0, spell) == OCG_IDENTITY_NOT_FOUND,
+            "a resting partner has a Graveyard");
+    require(OCG_ReidentifyCard(source.get(), 2, LOCATION_HAND, 0, spell) == OCG_IDENTITY_SUCCESS,
+            "re-identify of a resting card failed");
+    require(held->data.code == spell, "another card was re-identified");
+    require(field.effects.activate_effect.empty(), "a resting card can be activated");
+    while (field.infos.turn_id < 3) {
+        respond(*source, response(*source));
+        advance(*source);
+    }
+    require(field.player[0].list_hand.front() == held, "the partner's hand did not come back");
+    require(field.effects.activate_effect.size() == 1, "the card cannot be activated once its partner plays");
+}
 }
 int main(int argc, char **argv) {
     try {
@@ -52,6 +83,7 @@ int main(int argc, char **argv) {
         host.load_cards();
         statuses(host);
         identity(host);
+        resting(host);
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
         return 1;

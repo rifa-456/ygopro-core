@@ -50,6 +50,7 @@ OCGAPI int OCG_RestoreCheckpoint(OCG_Duel owner, OCG_Checkpoint checkpoint);
 /* The same, with the random state reseeded from seed instead of the captured one. */
 OCGAPI int OCG_RestoreCheckpointWithSeed(OCG_Duel owner, OCG_Checkpoint checkpoint, uint64_t seed);
 /* Give a card in a deck or hand, or a face-down card, the identity and initial effects of another card.
+   In a tag duel, controllers 2 and 3 are the partners of 0 and 1 who rest now.
    Effects the card registered outside itself are left in place. After OCG_IDENTITY_FAILED or
    OCG_IDENTITY_ALLOCATION_FAILED the card may be half changed: restore a checkpoint or destroy the duel. */
 OCGAPI int OCG_ReidentifyCard(OCG_Duel duel, uint8_t controller, uint32_t location, uint32_t sequence, uint32_t code);
